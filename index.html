@@ -341,7 +341,7 @@
         <div class="lg:col-span-7 bg-white rounded-2xl p-3.5 sm:p-5 border border-mindful-border shadow-sm space-y-3">
           <div class="flex items-center justify-between gap-2">
             <h3 class="font-display font-bold text-sm text-mindful-forest">Danh mục Hàng hóa — Vật tư (<span id="catalogCountLabel">0</span>)</h3>
-            <span class="text-[11px] font-semibold text-gray-500">Đơn giá nhập/biến động</span>
+            <button type="button" onclick="openOffCatalog()" class="px-3 py-1.5 rounded-xl bg-mindful-amberLight text-mindful-bronze border border-mindful-amber/60 text-[11px] font-bold hover:bg-mindful-amber hover:text-mindful-forest">+ Thêm vật tư ngoài danh mục</button>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -474,6 +474,7 @@
               <option value="PENDING">Chờ duyệt</option>
               <option value="APPROVED">Đã duyệt</option>
               <option value="REJECTED">Từ chối</option>
+              <option value="ARCHIVED">Đã lưu trữ</option>
             </select>
           </div>
         </div>
@@ -938,6 +939,7 @@
         invoices: [],
         ledger: [],
         snapshots: [],
+        supplierBank: [],
         cutoffDate: "2026-12-22",
         holidays: ["2027-01-01", "2027-04-30", "2027-05-01", "2027-09-02"],
         openingBalance: null,
@@ -1269,7 +1271,7 @@
           <div class="p-2.5 rounded-xl border border-mindful-border bg-mindful-cream/60 text-xs space-y-1.5">
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
-                <div class="font-bold text-mindful-forest truncate">${it.name}</div>
+                <div class="font-bold text-mindful-forest truncate">${it.name}${offTag(it)}</div>
                 <div class="text-[10px] text-gray-500">${it.code || "—"} • ${it.group || "NVL"} • ĐVT: ${it.unit || "—"}</div>
               </div>
               <button onclick="updateCartField(${idx}, 'qty', 0)" class="text-red-600 font-bold text-xs px-1.5">✕</button>
@@ -1672,7 +1674,7 @@
     // ================================================================
     // ĐĂNG NHẬP · PHIÊN LÀM VIỆC · HỘP XÁC NHẬN MẬT KHẨU
     // ================================================================
-    const APP_VERSION = "2026.12.18-3";
+    const APP_VERSION = "2026.12.19-4";
     const SESSION_KEY = "mindful_ap_session_v1";
     const LAST_USER_KEY = "mindful_ap_last_user_v1";
     const ROLE_LABELS = { HRM: "Nhân sự (HRM)", CEO: "Giám đốc (CEO)", ACCOUNTANT: "Kế toán", MANAGER_HALL: "Quản lý nhà hàng - Sảnh", CHEF_KITCHEN: "Bếp trưởng - Bếp" };
@@ -1744,7 +1746,7 @@
       }
       const u = state.users.find(x => x.id === $id("loginUserSelect").value);
       const pw = $id("loginPassword").value;
-      if (!u || !pw || pw !== u.password) {
+      if (!u || !pw || !pwMatches(u, pw)) {
         loginFails++;
         if (loginFails >= 5) { loginFails = 0; loginLockUntil = now + 30000; showLoginError("Nhập sai 5 lần. Tạm khóa đăng nhập 30 giây."); }
         else showLoginError(pw ? "Mật khẩu chưa đúng. Vui lòng thử lại." : "Vui lòng nhập mật khẩu.");
@@ -1847,11 +1849,11 @@
       const cur = $id("acctCurPw").value, nw = $id("acctNewPw").value, cf = $id("acctConfPw").value;
       const err = $id("acctPwError");
       const fail = (m) => { err.textContent = m; err.classList.remove("hidden"); };
-      if (cur !== u.password) return fail("Mật khẩu hiện tại chưa đúng.");
+      if (!pwMatches(u, cur)) return fail("Mật khẩu hiện tại chưa đúng.");
       if (nw.length < 6) return fail("Mật khẩu mới cần tối thiểu 6 ký tự.");
       if (nw === cur) return fail("Mật khẩu mới phải khác mật khẩu cũ.");
       if (nw !== cf) return fail("Hai lần nhập mật khẩu mới chưa khớp.");
-      u.password = nw;
+      setUserPassword(u, nw);
       saveState();
       closeModal();
       showToast("Đã đổi mật khẩu thành công.", "success");
@@ -1874,7 +1876,7 @@
         const ceoUser = state.users.find(u => u.role === "CEO");
         const pw = await askPassword({
           title: "Mở khóa máy", subtitle: "Cần mật khẩu HRM hoặc CEO", okText: "Mở khóa",
-          validate: v => (v && ((hrmUser && v === hrmUser.password) || (ceoUser && v === ceoUser.password))) || "Mật khẩu mở khóa chưa đúng."
+          validate: v => (v && ((hrmUser && pwMatches(hrmUser, v)) || (ceoUser && pwMatches(ceoUser, v)))) || "Mật khẩu mở khóa chưa đúng."
         });
         if (pw === null) return;
         deviceLock = { locked: false, userId: null };
@@ -1931,7 +1933,7 @@
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
               <div class="font-bold text-mindful-forest truncate">${escapeHtmlSafe(u.name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-mindful-amberLight text-mindful-bronze">${escapeHtmlSafe(ROLE_LABELS[u.role] || u.role)}</span></div>
-              <div class="text-[11px] text-gray-500">CN: ${escapeHtmlSafe(u.branch)} • MK: <span class="font-mono font-semibold" data-pw="${escapeHtmlSafe(u.password)}" data-shown="0">••••••</span> <button onclick="revealUserPw(this)" class="underline text-[10px]">Hiện</button></div>
+              <div class="text-[11px] text-gray-500">CN: ${escapeHtmlSafe(u.branch)} • MK: <span class="text-emerald-700 font-semibold">đã mã hóa</span> (quên thì bấm Đổi MK)</div>
             </div>
             <div class="flex items-center gap-1.5 flex-shrink-0">
               <button onclick="editUserPasswordQuick('${u.id}')" class="px-2 py-1 rounded-lg bg-white border border-mindful-border font-bold text-[11px]">Đổi MK</button>
@@ -1949,7 +1951,7 @@
         validate: v => (v && v.trim().length >= 6) || "Mật khẩu cần tối thiểu 6 ký tự."
       });
       if (nextPw === null) return;
-      u.password = nextPw.trim();
+      setUserPassword(u, nextPw.trim());
       saveState();
       renderAll();
       showToast(`Đã đổi mật khẩu cho ${u.name}.`, "success");
@@ -1979,6 +1981,8 @@
       const d7 = new Date(); d7.setDate(d7.getDate() - 6);
       const from7 = `${d7.getFullYear()}-${String(d7.getMonth() + 1).padStart(2, "0")}-${String(d7.getDate()).padStart(2, "0")}`;
       return getVisibleOrdersForMe().filter(o => {
+        if (statF === "ARCHIVED") return !!o.archived;
+        if (o.archived) return false;
         if (statF !== "ALL" && o.status !== statF) return false;
         if (dateF === "ACTIVE") return o.createdDate === today || o.status === "PENDING" || (o.status === "APPROVED" && !o.msgCopied);
         if (dateF === "7D") return (o.createdDate || "") >= from7;
@@ -2013,10 +2017,11 @@
                 <details class="mt-1">
                   <summary class="text-[11px] font-bold text-mindful-bronze cursor-pointer select-none">Xem vật tư</summary>
                   <ol class="mt-1 text-[11px] text-gray-700 list-decimal pl-4 space-y-0.5">
-                    ${(o.items || []).map(it => `<li>${escapeHtmlSafe(it.name)} — <strong>${escapeHtmlSafe(it.qty)} ${escapeHtmlSafe(it.unit || "")}</strong></li>`).join("")}
+                    ${(o.items || []).map(it => `<li>${escapeHtmlSafe(it.name)}${offTag(it)} — <strong>${escapeHtmlSafe(it.qty)} ${escapeHtmlSafe(it.unit || "")}</strong></li>`).join("")}
                   </ol>
                   ${o.note ? `<div class="mt-1 text-[11px] text-gray-500">Ghi chú: ${escapeHtmlSafe(o.note)}</div>` : ""}
                 </details>
+                ${o.archived ? `<div class="mt-1.5"><button onclick="archiveOrder('${o.id}', false)" class="px-2 py-1 rounded-lg bg-white border border-mindful-border font-bold text-[11px]">↩ Khôi phục phiếu</button></div>` : (o.status === "REJECTED" ? `<div class="mt-1.5"><button onclick="archiveOrder('${o.id}', true)" class="px-2 py-1 rounded-lg bg-gray-100 border border-gray-300 font-bold text-[11px]">📦 Lưu trữ phiếu bị từ chối</button></div>` : "")}
                 ${o.status === "APPROVED" ? `<div class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
                   <span class="text-emerald-700 font-semibold">Duyệt lúc ${escapeHtmlSafe(o.ceoSignature ? o.ceoSignature.signedAt : "")}</span>
                   <button onclick="copyOrderApprovalMessage('${o.id}')" class="px-2 py-1 rounded-lg bg-mindful-amber text-mindful-forest font-bold">${o.msgCopied ? "Copy lại tin nhắn" : "Copy tin nhắn gửi Group"}</button>
@@ -2102,7 +2107,7 @@
         label: "Mật khẩu CEO",
         okText: approve ? "Ký duyệt" : "Từ chối phiếu",
         danger: !approve,
-        validate: v => (v === ceoUser.password) || "Mật khẩu CEO chưa đúng."
+        validate: v => pwMatches(ceoUser, v) || "Mật khẩu CEO chưa đúng."
       });
       if (pass === null) return;
       ord.status = decision;
@@ -2331,7 +2336,7 @@
     // ================================================================
     // v3 — TIỆN ÍCH CHUNG · NGÀY LÀM VIỆC · FILE TRÊN GOOGLE DRIVE · HÓA ĐƠN
     // ================================================================
-    const COLLECTIONS = ["orders", "invoices", "ledger", "snapshots"];
+    const COLLECTIONS = ["orders", "invoices", "ledger", "snapshots", "supplierBank"];
     const TOLERANCE = 1000; // sai lệch ≤ 1.000đ coi là khớp (làm tròn)
     const fileCache = new Map();
 
@@ -2560,6 +2565,11 @@
         state.configUpdatedAt = remote.configUpdatedAt;
         changed = true;
       }
+      if (Array.isArray(remote.users) && remote.users.some(u => typeof u.password === "string" && u.password)) {
+        migratePasswords();                 // máy chủ còn mật khẩu dạng chữ -> thay bằng bản mã hóa (giữ nguyên các cấu hình khác)
+        state.configUpdatedAt = nowISO();
+        changed = true;
+      }
       const rm = remote.master;
       remoteMaster = (rm && rm.masterUpdatedAt) || "";
       if (rm && rm.masterUpdatedAt && String(rm.masterUpdatedAt) > String(state.masterUpdatedAt || "") && Array.isArray(rm.catalog)) {
@@ -2699,7 +2709,7 @@
 
     function recvVisibleOrders() {
       const u = getCurrentUser();
-      let list = getVisibleOrdersForMe().filter(o => o.status === "APPROVED");
+      let list = getVisibleOrdersForMe().filter(o => o.status === "APPROVED" && !o.archived);
       if (recvScope === "MINE") list = list.filter(o => o.createdByUserId ? o.createdByUserId === u.id : true);
       return list;
     }
@@ -2756,7 +2766,7 @@
             ${o.items.map((it, i) => { const l = d.lines[i]; return `
               <div class="p-2.5 rounded-xl border border-mindful-border bg-mindful-cream/50 text-xs space-y-1.5">
                 <div class="flex items-start justify-between gap-2">
-                  <div class="min-w-0"><span class="font-bold text-mindful-forest">${i + 1}. ${escapeHtmlSafe(it.name)}</span>
+                  <div class="min-w-0"><span class="font-bold text-mindful-forest">${i + 1}. ${escapeHtmlSafe(it.name)}${offTag(it)}</span>
                     <span class="text-gray-500"> • ĐVT ${escapeHtmlSafe(it.unit || "—")} • Đặt <strong>${escapeHtmlSafe(it.qty)}</strong></span></div>
                   <label class="inline-flex items-center gap-1 font-bold text-emerald-800 flex-shrink-0"><input type="checkbox" ${l.checked ? "checked" : ""} onchange="setRecv('${o.id}', ${i}, 'checked', this.checked)" class="accent-emerald-600 w-4 h-4" /> Đã kiểm</label>
                 </div>
@@ -2765,7 +2775,7 @@
                   <label>Chất lượng<select onchange="setRecv('${o.id}', ${i}, 'quality', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white">
                     <option value="" ${!l.quality ? "selected" : ""}>-- chọn --</option><option value="OK" ${l.quality === "OK" ? "selected" : ""}>Đạt</option><option value="BAD" ${l.quality === "BAD" ? "selected" : ""}>Không đạt</option></select></label>
                   <label>Hạn sử dụng<input type="date" value="${escapeHtmlSafe(l.expiry)}" onchange="setRecv('${o.id}', ${i}, 'expiry', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white" /></label>
-                  <label>Ghi chú / lý do thiếu<input type="text" value="${escapeHtmlSafe(l.note)}" oninput="setRecv('${o.id}', ${i}, 'note', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white" /></label>
+                  <label>Ghi chú / lý do thiếu hoặc dư<input type="text" value="${escapeHtmlSafe(l.note)}" oninput="setRecv('${o.id}', ${i}, 'note', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white" /></label>
                 </div>
               </div>`; }).join("")}
           </div>
@@ -2791,6 +2801,8 @@
       if (noQuality >= 0) { showToast(`Dòng ${noQuality + 1}: chọn chất lượng Đạt / Không đạt.`, "error"); return; }
       const short = d.lines.findIndex((l, i) => Number(l.qty) < Number(o.items[i].qty) && !String(l.note || "").trim());
       if (short >= 0) { showToast(`Dòng ${short + 1} nhận thiếu — vui lòng ghi lý do ở cột Ghi chú.`, "error"); return; }
+      const over = d.lines.findIndex((l, i) => Number(l.qty) > Number(o.items[i].qty) && !String(l.note || "").trim());
+      if (over >= 0) { showToast(`Dòng ${over + 1} nhận DƯ so với đặt — bắt buộc ghi lý do nhập dư ở cột Ghi chú.`, "error"); return; }
       const lines = d.lines.map((l, i) => ({ qtyOrdered: Number(o.items[i].qty), qtyReceived: Number(l.qty) || 0, quality: l.quality, expiry: l.expiry || "", note: l.note || "", checked: true }));
       const full = lines.every(l => l.qtyReceived >= l.qtyOrdered && l.quality === "OK");
       o.receipt = { date: d.date, deliveryNo: d.deliveryNo || "", deliverer: d.deliverer || "", by: getCurrentUser().name, byId: getCurrentUser().id, at: nowISO(), lines, full, nccFiles: (o.receipt && o.receipt.nccFiles) || [] };
@@ -2949,6 +2961,8 @@
             ${invPaid(inv) ? `<span>Đã chi: <strong>${fmtMoney(invPaid(inv))}</strong></span>` : ""}
           </div>
           ${orders.length ? `<div class="mt-1.5 flex flex-wrap gap-1">${orders.map(o => `<span class="px-2 py-0.5 rounded-full bg-mindful-cream border border-mindful-border text-[10px] font-bold text-mindful-forest">${escapeHtmlSafe(o.id)}${o.receipt && !o.receipt.full ? " ⚠ giao thiếu" : ""}</span>`).join("")}</div>` : ""}
+          ${invIncomplete(inv) && st.key !== "CANCELLED" ? `<div class="mt-1.5 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1">Cần nhập số HĐ, ngày hóa đơn và tổng tiền trước khi lập Đề nghị thanh toán.</div>` : ""}
+          ${invDupes(inv).length && canConfirmPayment(u) && !inv.archived ? `<div class="mt-1.5 text-[11px] bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5"><div class="font-bold text-mindful-bronze">⚠ Có thể trùng với hóa đơn đã có:</div>${invDupes(inv).map(o => `<div class="flex items-center justify-between gap-2 mt-0.5"><span>${escapeHtmlSafe(invLabel(o))} • ${fmtDMY(o.date)} • ${fmtMoney(o.total)} ₫ • ${escapeHtmlSafe(invStatus(o).label)}</span><button onclick="mergeInvoice('${inv.id}', '${o.id}')" class="px-2 py-0.5 rounded bg-mindful-forest text-white font-bold whitespace-nowrap">Gộp bản này vào đó</button></div>`).join("")}</div>` : (invDupes(inv).length ? `<div class="mt-1.5 text-[11px] font-bold text-mindful-bronze">⚠ Có thể trùng với hóa đơn khác — báo Kế toán kiểm tra.</div>` : "")}
           ${inv.emailSubject ? `<div class="mt-1 text-[11px] text-gray-500 truncate">✉ ${escapeHtmlSafe(inv.emailSubject)}</div>` : ""}
           <div class="mt-2 flex flex-wrap gap-1.5 text-[11px]">
             ${files.map(f => `<button onclick="openCloudFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-mindful-border font-bold text-mindful-forest">📎 ${escapeHtmlSafe(f.name.length > 22 ? f.name.slice(0, 20) + "…" : f.name)}</button>`).join("")}
@@ -2956,9 +2970,11 @@
             ${!files.length && !inv.linkUrl ? `<span class="px-2 py-1 text-red-600 font-bold">Chưa có file hóa đơn</span>` : ""}
             <button onclick="openInvoiceForm('${inv.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-mindful-border font-bold">Sửa thông tin / thêm file</button>
             ${st.key !== "CANCELLED" && st.key !== "PAID" ? `<button onclick="openLinkOrders('${inv.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-mindful-border font-bold">${orders.length ? "Đổi phiếu order" : "Chọn phiếu order"}</button>` : ""}
-            ${(st.key === "TODO" || st.key === "LATE" || st.key === "PROPOSED") && remainingPropose > TOLERANCE ? `<button onclick="openDnttForInvoice('${inv.id}')" class="px-3 py-1 rounded-lg bg-mindful-forest text-white font-bold">Lập Đề nghị thanh toán</button>` : ""}
+            ${(st.key === "TODO" || st.key === "LATE" || st.key === "HOLD") && invIncomplete(inv) ? `<button onclick="openInvoiceForm('${inv.id}')" class="px-3 py-1 rounded-lg bg-red-600 text-white font-bold">Nhập số HĐ, ngày, tiền</button>` : ""}
+            ${(st.key === "TODO" || st.key === "LATE" || st.key === "PROPOSED") && remainingPropose > TOLERANCE && !invIncomplete(inv) ? `<button onclick="openDnttForInvoice('${inv.id}')" class="px-3 py-1 rounded-lg bg-mindful-forest text-white font-bold">Lập Đề nghị thanh toán</button>` : ""}
             ${invDntt(inv).length ? `<button onclick="reprintDntt('${inv.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 font-bold">In lại ĐNTT</button>` : ""}
             ${canConfirmPayment(u) && invDntt(inv).length && invPaid(inv) < invProposed(inv) - TOLERANCE ? `<button onclick="openPayment('${inv.id}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Ghi nhận đã chi</button>` : ""}
+            ${inv.archived ? `<button onclick="archiveInvoice('${inv.id}', false)" class="px-2.5 py-1 rounded-lg bg-white border border-mindful-border font-bold">Khôi phục</button>` : ""}
             ${canConfirmPayment(u) && st.key !== "CANCELLED" && st.key !== "PAID" && !invDntt(inv).length ? `<button onclick="cancelInvoice('${inv.id}')" class="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-bold">Hủy / trùng</button>` : ""}
           </div>
         </div>`;
@@ -3088,13 +3104,14 @@
     }
     function openDnttForInvoice(id) {
       const inv = invoiceById(id);
+      if (invIncomplete(inv)) { showToast("Hóa đơn chưa đủ số HĐ, ngày, tổng tiền — hãy nhập đủ trước.", "error"); openInvoiceForm(id); return; }
       if (!(inv.orderIds || []).length) { showToast("Hãy chọn phiếu order cho hóa đơn này trước khi lập đề nghị thanh toán.", "error"); openLinkOrders(id); return; }
       const sup = supplierById(inv.supplierId) || {};
       const orders = inv.orderIds.map(orderById).filter(Boolean);
       dnttCtx = { kind: "INV", invId: id, max: Number(inv.total || 0) - invProposed(inv) };
       openModal(dnttModalHtml({
         hint: `Theo hóa đơn ${invLabel(inv)} — số tiền lấy từ hóa đơn (còn chưa đề xuất: ${fmtMoney(dnttCtx.max)} ₫).`,
-        dept: orders[0] ? orders[0].branch : "", supplier: inv.supplierName, amount: dnttCtx.max, account: sup.account || "", bank: sup.bank || "",
+        dept: orders[0] ? orders[0].branch : "", supplier: inv.supplierName, amount: dnttCtx.max, account: bankInfo(inv.supplierId).account, bank: bankInfo(inv.supplierId).bank,
         content: `Thanh toán hóa đơn số ${invLabel(inv)} ngày ${fmtDMY(inv.date)} (phiếu ${orders.map(o => o.id).join(", ")})`,
         soHD: invLabel(inv), due: getNextTuesdayDeadline(localTodayStr())
       }));
@@ -3105,7 +3122,7 @@
       dnttCtx = { kind: "OLD", supplierId, max: Math.max(0, L ? L.oldRemain : 0) };
       openModal(dnttModalHtml({
         hint: `Thanh toán CÔNG NỢ CŨ (số dư chốt ${fmtDMY(getCutoff())}). Nợ cũ còn lại: ${fmtMoney(dnttCtx.max)} ₫.`,
-        dept: "Hành chính Nhân sự / Kế toán", supplier: sup.name || (L ? L.name : ""), amount: dnttCtx.max, account: sup.account || "", bank: sup.bank || "",
+        dept: "Hành chính Nhân sự / Kế toán", supplier: sup.name || (L ? L.name : ""), amount: dnttCtx.max, account: bankInfo(supplierId).account, bank: bankInfo(supplierId).bank,
         content: `Thanh toán công nợ cũ NCC (số dư chốt ${fmtDMY(getCutoff())})`, soHD: "", due: getNextTuesdayDeadline(localTodayStr())
       }));
     }
@@ -3163,6 +3180,7 @@
       } else {
         state.ledger.unshift({ id: "LG-" + Date.now(), kind: "OLD_PAYMENT", supplierId: dnttCtx.supplierId, amount, date: localTodayStr(), status: "PROPOSED", note: p.content, dntt: rec, createdAt: nowISO() });
       }
+      rememberBank(dnttCtx.kind === "INV" ? invoiceById(dnttCtx.invId).supplierId : dnttCtx.supplierId, p.account, p.bank);
       saveState(); closeModal(); renderAll();
       showToast("Đã lập Giấy đề nghị thanh toán. Hãy in ra để CEO ký tay.", "success");
     }
@@ -3256,7 +3274,7 @@
       if (!state.cnReport.length) { showToast("Chưa có file công nợ. Hãy nạp file công nợ của Kế toán trước.", "error"); return; }
       if (state.openingBalance) {
         const hrm = state.users.find(x => x.role === "HRM");
-        const pw = await askPassword({ title: "Chốt lại số dư đầu kỳ", subtitle: "Thao tác này thay thế số dư đã chốt trước đó", okText: "Chốt lại", danger: true, label: "Mật khẩu HRM", validate: v => (hrm && v === hrm.password) || "Mật khẩu HRM chưa đúng." });
+        const pw = await askPassword({ title: "Chốt lại số dư đầu kỳ", subtitle: "Thao tác này thay thế số dư đã chốt trước đó", okText: "Chốt lại", danger: true, label: "Mật khẩu HRM", validate: v => (hrm && pwMatches(hrm, v)) || "Mật khẩu HRM chưa đúng." });
         if (pw === null) return;
       } else if (!confirm(`Chốt số dư đầu kỳ ${fmtDMY(getCutoff())} từ file công nợ đang nạp (${state.cnPeriod})?\nSố dư này sẽ được khóa và dùng làm "nợ cũ".`)) return;
       state.openingBalance = { at: nowISO(), by: u.name, period: state.cnPeriod, cutoff: getCutoff(), rows: state.cnReport.map(r => ({ code: r.code, name: r.name, net: netOf(r) })) };
@@ -3396,10 +3414,12 @@
       if (lateMine.length && Date.now() > snoozeUntil) { banner.classList.remove("hidden"); $id("overdueAlertText").textContent = `${lateMine.length} hóa đơn TRỄ hạn đề xuất thanh toán (quá 2 ngày làm việc) — vào tab Công nợ để xử lý ngay!`; }
       else banner.classList.add("hidden");
 
-      const cnt = k => mine.filter(i => invStatus(i).key === k).length;
-      const filters = [["ACTION", `Cần xử lý (${tasks.length})`], ["HOLD", `Chờ nhận hàng (${cnt("HOLD")})`], ["PROPOSED", `Đã đề xuất TT (${cnt("PROPOSED")})`], ["PAID", `Đã thanh toán (${cnt("PAID")})`], ["UNASSIGNED", `Chưa xác định NCC (${cnt("UNASSIGNED")})`], ["ALL", "Tất cả"]];
+      const cnt = k => mine.filter(i => !i.archived && invStatus(i).key === k).length;
+      const filters = [["ACTION", `Cần xử lý (${tasks.length})`], ["HOLD", `Chờ nhận hàng (${cnt("HOLD")})`], ["PROPOSED", `Đã đề xuất TT (${cnt("PROPOSED")})`], ["PAID", `Đã thanh toán (${cnt("PAID")})`], ["UNASSIGNED", `Chưa xác định NCC (${cnt("UNASSIGNED")})`], ["ALL", "Tất cả"], ["ARCHIVED", `Đã lưu trữ (${mine.filter(i => i.archived).length})`]];
       const list = mine.filter(inv => {
         const k = invStatus(inv).key;
+        if (debtFilter === "ARCHIVED") return !!inv.archived;
+        if (inv.archived) return false;
         if (debtFilter === "ALL") return true;
         if (debtFilter === "ACTION") return k === "TODO" || k === "LATE" || (k === "UNASSIGNED" && fin);
         return k === debtFilter;
@@ -3454,17 +3474,19 @@
     function renderDocsSection() {
       const root = $id("docsRoot");
       if (!root) return;
-      const all = state.invoices.filter(inv => !inv.cancelled && inv.supplierId && invVisibleToMe(inv));
+      const visible = state.invoices.filter(inv => !inv.cancelled && inv.supplierId && invVisibleToMe(inv));
+      const noOrder = visible.filter(inv => !(inv.orderIds || []).length && !inv.archived);
+      const all = visible.filter(inv => (inv.orderIds || []).length && (docsStatus === "ARCHIVED" ? inv.archived : !inv.archived));
       const incompleteCount = all.filter(i => !dossierChecks(i).complete).length;
       $id("missingDocsBadge").textContent = incompleteCount;
       $id("mMissingDocsBadge").textContent = incompleteCount;
       const sups = Array.from(new Map(all.map(i => [i.supplierId, i.supplierName])).entries()).sort((a, b) => a[1].localeCompare(b[1], "vi"));
       const list = all.filter(i => (docsSupplier === "ALL" || i.supplierId === docsSupplier) &&
-        (docsStatus === "ALL" || (docsStatus === "COMPLETE" ? dossierChecks(i).complete : !dossierChecks(i).complete)));
+        (docsStatus === "ALL" || docsStatus === "ARCHIVED" || (docsStatus === "COMPLETE" ? dossierChecks(i).complete : !dossierChecks(i).complete)));
       const groups = new Map();
       list.forEach(i => { if (!groups.has(i.supplierId)) groups.set(i.supplierId, []); groups.get(i.supplierId).push(i); });
       const chk = (ok, t, warn) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${ok ? "bg-emerald-100 text-emerald-800" : warn ? "bg-amber-100 text-mindful-bronze" : "bg-red-100 text-red-700"}">${ok ? "✓" : warn ? "!" : "✗"} ${t}</span>`;
-      const unbilled = state.orders.filter(o => o.status === "APPROVED" && !o.invoiceId && o.receipt && invVisibleToMeOrder(o));
+      const unbilled = state.orders.filter(o => o.status === "APPROVED" && !o.invoiceId && o.receipt && !o.archived && invVisibleToMeOrder(o));
       root.innerHTML = `
         <div class="bg-white rounded-2xl p-3.5 sm:p-5 border border-mindful-border shadow-sm space-y-3">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-3 border-b border-mindful-border">
@@ -3476,22 +3498,25 @@
               <select onchange="setDocsSupplier(this.value)" class="px-3 py-2 rounded-xl bg-mindful-cream border border-mindful-border font-bold text-mindful-forest">
                 <option value="ALL">Xem theo NCC: tất cả (${sups.length})</option>${sups.map(([id, n]) => `<option value="${escapeHtmlSafe(id)}" ${docsSupplier === id ? "selected" : ""}>${escapeHtmlSafe(n)}</option>`).join("")}</select>
               <select onchange="setDocsStatus(this.value)" class="px-3 py-2 rounded-xl bg-mindful-cream border border-mindful-border font-bold text-mindful-forest">
-                <option value="ALL">Mọi trạng thái</option><option value="MISSING" ${docsStatus === "MISSING" ? "selected" : ""}>Thiếu chứng từ (${incompleteCount})</option><option value="COMPLETE" ${docsStatus === "COMPLETE" ? "selected" : ""}>Đủ chứng từ</option></select>
+                <option value="ALL">Mọi trạng thái</option><option value="MISSING" ${docsStatus === "MISSING" ? "selected" : ""}>Thiếu chứng từ (${incompleteCount})</option><option value="COMPLETE" ${docsStatus === "COMPLETE" ? "selected" : ""}>Đủ chứng từ</option><option value="ARCHIVED" ${docsStatus === "ARCHIVED" ? "selected" : ""}>Đã lưu trữ (${visible.filter(i => i.archived).length})</option></select>
             </div>
           </div>
+          ${noOrder.length ? `<div class="text-xs bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2"><span><strong>${noOrder.length}</strong> hóa đơn chưa chọn phiếu order nên chưa thành hồ sơ — xử lý ở tab Công nợ.</span><button onclick="switchTab('tab-debt')" class="px-3 py-1 rounded-lg bg-white border border-mindful-border font-bold">Sang tab Công nợ</button></div>` : ""}
+          ${docsStatus !== "ARCHIVED" && docsSelected.size ? `<div class="flex items-center gap-2 text-xs"><button onclick="bulkArchiveDocs()" class="px-3 py-1.5 rounded-xl bg-mindful-forest text-white font-bold">Lưu trữ ${docsSelected.size} hồ sơ đã chọn</button><button onclick="docsSelected.clear(); renderDocsSection()" class="underline text-gray-500">Bỏ chọn</button></div>` : ""}
           ${Array.from(groups.entries()).map(([sid, invs]) => `
             <div class="space-y-2.5">
               <div class="text-xs font-extrabold text-mindful-forest bg-mindful-cream border border-mindful-border rounded-xl px-3 py-1.5">${escapeHtmlSafe(invs[0].supplierName)} <span class="font-normal text-gray-500">• ${invs.length} hóa đơn</span></div>
               ${invs.map(inv => { const d = dossierChecks(inv); return `
                 <div class="p-3.5 rounded-2xl border ${d.complete ? "border-emerald-300 bg-emerald-50/40" : "border-mindful-border bg-mindful-cream/40"}">
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="font-display font-extrabold text-sm text-mindful-forest">Hóa đơn ${escapeHtmlSafe(invLabel(inv))} • ${fmtDMY(inv.date)} • ${fmtMoney(inv.total)} ₫</div>
+                    <div class="font-display font-extrabold text-sm text-mindful-forest">${d.complete && !inv.archived ? `<input type="checkbox" class="mr-1.5 accent-mindful-forest align-middle" ${docsSelected.has(inv.id) ? "checked" : ""} onchange="toggleDocSelect('${inv.id}', this.checked)" aria-label="Chọn hồ sơ" />` : ""}Hóa đơn ${escapeHtmlSafe(invLabel(inv))} • ${fmtDMY(inv.date)} • ${fmtMoney(inv.total)} ₫</div>
                     <div class="flex gap-1.5">
                       <button onclick="downloadDossier('${inv.id}', false)" ${d.complete ? "" : "disabled"} class="px-3 py-1.5 rounded-xl text-xs font-bold ${d.complete ? "bg-mindful-forest text-white" : "bg-gray-200 text-gray-400 cursor-not-allowed"}">⬇ Tải PDF hồ sơ</button>
                       <button onclick="downloadDossier('${inv.id}', true)" ${d.complete ? "" : "disabled"} class="px-3 py-1.5 rounded-xl text-xs font-bold ${d.complete ? "bg-mindful-amber text-mindful-forest" : "bg-gray-200 text-gray-400 cursor-not-allowed"}">🖨 In toàn bộ hồ sơ</button>
                     </div>
                   </div>
                   <div class="mt-2 flex flex-wrap gap-1.5">
+                    ${inv.archived ? `<button onclick="archiveInvoice('${inv.id}', false)" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white border border-mindful-border">↩ Khôi phục</button>` : (d.complete ? `<button onclick="archiveInvoice('${inv.id}', true)" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-gray-100 border border-gray-300 text-gray-700">📦 Đã in xong, lưu trữ</button>` : "")}
                     ${chk(d.dntt, "1. Giấy đề nghị thanh toán")}${chk(d.invoice, "2. Hóa đơn")}${chk(d.receipt, "3a. Phiếu nhận hàng nội bộ")}${chk(d.nccReceipt, "3b. Phiếu nhận hàng của NCC", true)}${chk(d.orderDoc, "4. Phiếu order")}
                   </div>
                   ${d.complete ? "" : `<div class="mt-1.5 text-[11px] text-red-700 font-semibold">Còn thiếu: ${d.missing.join(" • ")}. Chưa đủ thì không in được hồ sơ.</div>`}
@@ -3578,6 +3603,10 @@
           </div>
           <div class="flex flex-wrap items-center gap-3"><button onclick="saveDebtRules()" class="px-4 py-2 rounded-xl bg-mindful-forest text-white font-bold">Lưu quy tắc</button>
             <span class="text-gray-500">Nhớ thêm các ngày Tết Nguyên đán, Giỗ Tổ... theo lịch nghỉ của công ty.</span></div>
+          <div class="border-t border-mindful-border pt-3">
+            <div class="font-bold text-mindful-forest mb-1.5">Vật tư ngoài danh mục đã được order (${offCatalogItems().length})</div>
+            ${offCatalogItems().slice(0, 30).map(e => `<div class="flex items-center justify-between gap-2 py-1 border-b border-mindful-border/60"><span><strong>${escapeHtmlSafe(e.name)}</strong> • ${escapeHtmlSafe(e.unit)} • ${escapeHtmlSafe(e.group)} • ${e.times} lần • gần nhất ${fmtDMY(e.last)} (${escapeHtmlSafe(e.by)})</span><button onclick="addOffToCatalog('${encodeURIComponent(e.key)}')" class="px-3 py-1 rounded-lg bg-mindful-forest text-white font-bold whitespace-nowrap">Thêm vào danh mục</button></div>`).join("") || '<p class="text-gray-400">Chưa có vật tư nào ngoài danh mục.</p>'}
+          </div>
           <div class="text-gray-500 border-t border-mindful-border pt-2">Email hóa đơn: <strong>hoadon@mindfulholdings.vn</strong> • ${info ? `máy chủ đọc lần cuối ${fmtDT(info.lastRun)} (${info.invoices || 0} hóa đơn, ${info.others || 0} email khác)` : "chưa có dữ liệu đọc email (xem hướng dẫn cài đặt Code.gs)"}.</div>
         </div>`;
     }
@@ -3597,6 +3626,181 @@
       const branch = $id("orderBranchInput").value, area = $id("orderAreaInput").value;
       const sup = supplierById($id("orderSupplierSelect").value);
       return { id: "", requester: $id("orderRequester").value || getCurrentUser().name, dept: `${branch} (${area})`, note: prNote({ supplierName: sup ? sup.name : "", note: $id("orderNote").value || "" }), items: state.cart || [], sig: null };
+    }
+
+    // ================================================================
+    // v4 — MẬT KHẨU MÃ HÓA · VẬT TƯ NGOÀI DANH MỤC · LƯU TRỮ · HÓA ĐƠN TRÙNG · NHỚ NGÂN HÀNG
+    // ================================================================
+
+    // ---------- SHA-256 (thuần JS, chạy được cả khi mở bằng http) ----------
+    function sha256(ascii) {
+      const rrot = (v, a) => (v >>> a) | (v << (32 - a));
+      const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+      const bytes = unescape(encodeURIComponent(String(ascii)));
+      const bitLen = bytes.length * 8;
+      const words = new Array((((bitLen + 64) >> 9) << 4) + 16).fill(0);
+      for (let i = 0; i < bytes.length; i++) words[i >> 2] |= bytes.charCodeAt(i) << (24 - (i % 4) * 8);
+      words[bitLen >> 5] |= 0x80 << (24 - bitLen % 32);
+      words[(((bitLen + 64) >> 9) << 4) + 15] = bitLen;
+      let H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+      for (let j = 0; j < words.length; j += 16) {
+        const w = words.slice(j, j + 16);
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let i = 0; i < 64; i++) {
+          if (i >= 16) {
+            const w15 = w[i - 15], w2 = w[i - 2];
+            const s0 = rrot(w15, 7) ^ rrot(w15, 18) ^ (w15 >>> 3);
+            const s1 = rrot(w2, 17) ^ rrot(w2, 19) ^ (w2 >>> 10);
+            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+          }
+          const S1 = rrot(e, 6) ^ rrot(e, 11) ^ rrot(e, 25);
+          const ch = (e & f) ^ (~e & g);
+          const t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+          const S0 = rrot(a, 2) ^ rrot(a, 13) ^ rrot(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + maj) | 0;
+          h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+        }
+        H = [(H[0] + a) | 0, (H[1] + b) | 0, (H[2] + c) | 0, (H[3] + d) | 0, (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + h) | 0];
+      }
+      return H.map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+    }
+    function hashPw(uid, pw) { return sha256("mm|" + uid + "|" + pw); }
+    function pwMatches(u, pw) {
+      if (!u || pw === undefined || pw === null) return false;
+      if (u.passwordHash) return u.passwordHash === hashPw(u.id, String(pw));
+      return u.password !== undefined && u.password === pw;      // tài khoản cũ chưa chuyển đổi
+    }
+    function setUserPassword(u, pw) { u.passwordHash = hashPw(u.id, String(pw)); delete u.password; }
+    // Chuyển mật khẩu dạng chữ sang mã hóa. Trả về true nếu có thay đổi.
+    function migratePasswords() {
+      let changed = false;
+      (state.users || []).forEach(u => {
+        if (typeof u.password === "string" && u.password) { u.passwordHash = hashPw(u.id, u.password); delete u.password; changed = true; }
+        else if (u.password !== undefined && !u.passwordHash) { delete u.password; }
+      });
+      return changed;
+    }
+
+    // ---------- Vật tư ngoài danh mục ----------
+    function offTag(it) {
+      return it && it.offCatalog && getCurrentUser().role !== "CEO"
+        ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[9px] font-extrabold align-middle">ngoài danh mục</span>` : "";
+    }
+    function openOffCatalog() {
+      openModal(`
+        <h3 class="font-display font-bold text-base text-mindful-forest mb-1">Thêm vật tư ngoài danh mục</h3>
+        <p class="text-xs text-gray-500 mb-3">Dùng khi cần mua hàng chưa có trong danh mục. Dòng này vào phiếu như vật tư bình thường; Kế toán/HRM sẽ bổ sung vào danh mục sau.</p>
+        <div class="space-y-2.5 text-xs">
+          <label class="block"><span class="font-bold text-mindful-forest">Tên hàng</span><input id="offName" class="mt-1 w-full px-3 py-2 rounded-xl border border-mindful-border" placeholder="VD: Bình gas mini" /></label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block"><span class="font-bold text-mindful-forest">Đơn vị tính</span><input id="offUnit" class="mt-1 w-full px-3 py-2 rounded-xl border border-mindful-border" placeholder="Cái, Kg, Hộp..." /></label>
+            <label class="block"><span class="font-bold text-mindful-forest">Nhóm</span><select id="offGroup" class="mt-1 w-full px-3 py-2 rounded-xl border border-mindful-border"><option>NVL</option><option>CCDC</option><option>HH</option><option>TP</option></select></label>
+            <label class="block"><span class="font-bold text-mindful-forest">SL tồn</span><input id="offStock" type="number" min="0" step="any" class="mt-1 w-full px-3 py-2 rounded-xl border border-mindful-border" /></label>
+            <label class="block"><span class="font-bold text-mindful-forest">SL order</span><input id="offQty" type="number" min="0" step="any" value="1" class="mt-1 w-full px-3 py-2 rounded-xl border border-mindful-border font-bold" /></label>
+          </div>
+          <div id="offErr" class="hidden text-red-600 font-semibold"></div>
+        </div>
+        <div class="flex justify-end gap-2 mt-4"><button onclick="saveOffCatalog()" class="px-4 py-2 rounded-xl bg-mindful-forest text-white text-xs font-bold">Thêm vào phiếu</button><button onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-xs font-bold">Đóng</button></div>`);
+    }
+    function saveOffCatalog() {
+      const err = m => { const e = $id("offErr"); e.textContent = m; e.classList.remove("hidden"); };
+      const name = $id("offName").value.trim(), unit = $id("offUnit").value.trim(), qty = Number($id("offQty").value || 0);
+      if (!name) return err("Vui lòng nhập tên hàng.");
+      if (!unit) return err("Vui lòng nhập đơn vị tính.");
+      if (!(qty > 0)) return err("SL order phải lớn hơn 0.");
+      const ex = state.cart.find(x => x.offCatalog && x.name.toLowerCase() === name.toLowerCase() && x.unit === unit);
+      if (ex) ex.qty = Number(ex.qty) + qty;
+      else state.cart.push({ code: "NDM-" + Date.now().toString().slice(-6), name, unit, group: $id("offGroup").value, stockQty: $id("offStock").value === "" ? 0 : Number($id("offStock").value), qty, price: 0, note: "", offCatalog: true });
+      saveState(); closeModal(); renderCart();
+      showToast(`Đã thêm "${name}" (ngoài danh mục) vào phiếu.`, "success");
+    }
+    function offCatalogItems() {
+      const map = new Map();
+      state.orders.forEach(o => (o.items || []).forEach(it => {
+        if (!it.offCatalog) return;
+        const key = (it.name + "|" + (it.unit || "")).toLowerCase();
+        if (state.catalog.some(c => String(c.name).toLowerCase() === String(it.name).toLowerCase())) return;
+        const e = map.get(key) || { key, name: it.name, unit: it.unit || "", group: it.group || "NVL", times: 0, last: "", by: "" };
+        e.times++; if (String(o.createdAt) > e.last) { e.last = o.createdAt; e.by = o.requester; }
+        map.set(key, e);
+      }));
+      return Array.from(map.values()).sort((a, b) => String(b.last).localeCompare(String(a.last)));
+    }
+    function addOffToCatalog(keyEnc) {
+      const key = decodeURIComponent(keyEnc);
+      const e = offCatalogItems().find(x => x.key === key);
+      if (!e) return;
+      state.catalog.push({ code: "NDM" + String(state.catalog.length + 1).padStart(4, "0"), name: e.name, unit: e.unit, group: e.group });
+      state.masterUpdatedAt = nowISO();
+      saveState(); renderAll();
+      showToast(`Đã thêm "${e.name}" vào danh mục chính thức.`, "success");
+    }
+
+    // ---------- Lưu trữ hồ sơ / phiếu ----------
+    let docsSelected = new Set();
+    function archiveInvoice(id, flag) {
+      const inv = invoiceById(id);
+      if (!inv) return;
+      inv.archived = !!flag; inv.archivedAt = flag ? nowISO() : ""; inv.archivedBy = flag ? getCurrentUser().name : "";
+      (inv.orderIds || []).forEach(oid => { const o = orderById(oid); if (o) o.archived = !!flag; });
+      docsSelected.delete(id);
+      saveState(); renderAll();
+      showToast(flag ? "Đã lưu trữ hồ sơ. Xem lại ở bộ lọc “Đã lưu trữ”." : "Đã khôi phục hồ sơ.", "success");
+    }
+    function toggleDocSelect(id, on) { if (on) docsSelected.add(id); else docsSelected.delete(id); renderDocsSection(); }
+    function bulkArchiveDocs() {
+      const ids = Array.from(docsSelected).filter(id => { const i = invoiceById(id); return i && dossierChecks(i).complete && !i.archived; });
+      if (!ids.length) { showToast("Chưa chọn hồ sơ nào đủ chứng từ để lưu trữ.", "error"); return; }
+      ids.forEach(id => { const inv = invoiceById(id); inv.archived = true; inv.archivedAt = nowISO(); inv.archivedBy = getCurrentUser().name; (inv.orderIds || []).forEach(oid => { const o = orderById(oid); if (o) o.archived = true; }); });
+      docsSelected.clear();
+      saveState(); renderAll();
+      showToast(`Đã lưu trữ ${ids.length} hồ sơ.`, "success");
+    }
+    function archiveOrder(id, flag) {
+      const o = orderById(id);
+      if (!o) return;
+      o.archived = !!flag;
+      saveState(); renderAll();
+      showToast(flag ? "Đã lưu trữ phiếu." : "Đã khôi phục phiếu.", "success");
+    }
+
+    // ---------- Hóa đơn nghi trùng: cảnh báo + gộp ----------
+    function invIncomplete(inv) { return !inv.number || !(Number(inv.total) > 0) || !inv.date; }
+    function invDupes(inv) {
+      if (!inv.supplierId || inv.cancelled) return [];
+      return state.invoices.filter(o => o.id !== inv.id && !o.cancelled && o.supplierId === inv.supplierId &&
+        ((inv.number && o.number === inv.number && (o.series || "") === (inv.series || "")) ||
+         (Number(inv.total) > 0 && Number(o.total) === Number(inv.total) && inv.date && o.date === inv.date)));
+    }
+    function mergeInvoice(dropId, keepId) {
+      const drop = invoiceById(dropId), keep = invoiceById(keepId);
+      if (!drop || !keep) return;
+      if (invDntt(drop).length || invPaid(drop)) { showToast("Hóa đơn này đã lập đề nghị / đã chi nên không gộp được. Hãy gộp theo chiều ngược lại.", "error"); return; }
+      const ids = new Set((keep.files || []).map(f => f.id));
+      keep.files = [...(keep.files || []), ...(drop.files || []).filter(f => !ids.has(f.id))];
+      (drop.orderIds || []).forEach(oid => { if (!(keep.orderIds || []).includes(oid)) { keep.orderIds = [...(keep.orderIds || []), oid]; const o = orderById(oid); if (o) o.invoiceId = keep.id; } });
+      if (!keep.number && drop.number) { keep.number = drop.number; keep.series = drop.series; }
+      if (!keep.date && drop.date) keep.date = drop.date;
+      if (!(Number(keep.total) > 0) && Number(drop.total) > 0) keep.total = drop.total;
+      drop.cancelled = true; drop.cancelReason = "Gộp vào " + keep.id; drop.cancelledBy = getCurrentUser().name; drop.orderIds = [];
+      saveState(); renderAll();
+      showToast("Đã gộp hóa đơn trùng.", "success");
+    }
+
+    // ---------- Nhớ số tài khoản / ngân hàng của NCC ----------
+    function bankInfo(supplierId) {
+      const e = (state.supplierBank || []).find(x => x.id === supplierId) || {};
+      const s = supplierById(supplierId) || {};
+      return { account: e.account || s.account || "", bank: e.bank || s.bank || "" };
+    }
+    function rememberBank(supplierId, account, bank) {
+      if (!supplierId || (!account && !bank)) return;
+      if (!Array.isArray(state.supplierBank)) state.supplierBank = [];
+      let e = state.supplierBank.find(x => x.id === supplierId);
+      if (!e) { e = { id: supplierId, createdAt: nowISO() }; state.supplierBank.push(e); }
+      if (account) e.account = account;
+      if (bank) e.bank = bank;
     }
 
     function printA5Document(innerHtml) {
@@ -3669,10 +3873,11 @@
         showToast("Nhập đầy đủ tên user và mật khẩu.", "error");
         return;
       }
+      const newId = "u_" + Date.now().toString().slice(-6);
       state.users.push({
-        id: "u_" + Date.now().toString().slice(-6),
+        id: newId,
         name,
-        password,
+        passwordHash: hashPw(newId, password),
         role,
         branch,
         area: role === "MANAGER_HALL" ? "Sảnh" : role === "CHEF_KITCHEN" ? "Bếp" : "ALL",
@@ -3857,6 +4062,7 @@
         const sid = getSessionUserId();
         if (sid && state.users.some(u => u.id === sid)) state.activeUserId = sid;
       }
+      migratePasswords();                       // chuyển mật khẩu cũ sang dạng mã hóa trên máy này (không đổi dấu thời gian cấu hình)
       refreshSignatures();
       $id("orderRequester").value = getCurrentUser().name;
       renderAll();
