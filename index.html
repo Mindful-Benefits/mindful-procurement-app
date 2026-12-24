@@ -413,6 +413,7 @@
                   <div id="orderSupplierSuggest" role="listbox" class="hidden absolute left-0 right-0 top-full mt-1 z-40 bg-white border border-mindful-border rounded-xl shadow-xl max-h-64 overflow-y-auto overscroll-contain"></div>
                 </div>
                 <div id="orderSupplierChosen" class="hidden mt-1.5 text-[11px] leading-snug"></div>
+                <button type="button" onclick="openAddNcc()" class="mt-1.5 text-[11px] font-bold text-mindful-bronze underline">+ Thêm NCC mới (chưa có trong danh sách)</button>
                 <select id="orderSupplierSelect" class="hidden" tabindex="-1" aria-hidden="true"></select>
               </div>
 
@@ -579,20 +580,31 @@
             Quản Lý User, Mật Khẩu & Phân Quyền
           </h3>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-mindful-cream p-3 rounded-xl border border-mindful-border">
-            <input type="text" id="newUserNameInput" placeholder="Tên hiển thị (VD: Quản lý Sảnh Issho)" class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg" />
-            <input type="text" id="newUserPassInput" placeholder="Mật khẩu sử dụng" class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg font-mono" />
-            <select id="newUserRoleInput" class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg font-bold text-mindful-forest">
-              <option value="HRM">HRM (Toàn quyền)</option>
-              <option value="CEO">CEO (Giám đốc)</option>
-              <option value="ACCOUNTANT">Kế toán</option>
-              <option value="MANAGER_HALL">Quản lý nhà hàng - Sảnh</option>
-              <option value="CHEF_KITCHEN">Bếp trưởng - Bếp</option>
-            </select>
-            <div class="flex gap-1.5">
-              <select id="newUserBranchInput" class="flex-1 px-2 py-1.5 bg-white border border-mindful-border rounded-lg text-xs"></select>
-              <button onclick="addUserAccount()" class="px-3 py-1.5 rounded-lg bg-mindful-forest text-white font-bold">Thêm User</button>
-            </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-mindful-cream p-3 rounded-xl border border-mindful-border">
+            <input type="text" id="newUserNameInput" placeholder="Tên hiển thị (VD: Nguyễn Văn A - Marketing)" class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg sm:col-span-2" />
+            <input type="text" id="newUserPassInput" placeholder="Mật khẩu ban đầu (≥ 6 ký tự)" class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg font-mono" />
+            <select id="newUserBlock" onchange="onNewUserBlockChange()" class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg font-bold text-mindful-forest"></select>
+            <select id="newUserDept" class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg font-bold text-mindful-forest"></select>
+            <select id="newUserRole" class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg font-bold text-mindful-forest"></select>
+            <select id="newUserBranchInput" class="px-2 py-1.5 bg-white border border-mindful-border rounded-lg text-xs"></select>
+            <select id="newUserCopy" class="px-2 py-1.5 bg-white border border-mindful-border rounded-lg text-xs"></select>
+            <button onclick="addUserAccount()" class="px-3 py-1.5 rounded-lg bg-mindful-forest text-white font-bold">Thêm User</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <input id="uf_q" oninput="setUserFilter('q', this.value)" placeholder="Tìm tên..." class="px-2.5 py-1.5 bg-white border border-mindful-border rounded-lg w-32" />
+            <select id="uf_block" onchange="setUserFilter('block', this.value)" class="px-2 py-1.5 bg-white border border-mindful-border rounded-lg"></select>
+            <select id="uf_dept" onchange="setUserFilter('dept', this.value)" class="px-2 py-1.5 bg-white border border-mindful-border rounded-lg"></select>
+            <select id="uf_branch" onchange="setUserFilter('branch', this.value)" class="px-2 py-1.5 bg-white border border-mindful-border rounded-lg"></select>
+            <select id="uf_role" onchange="setUserFilter('role', this.value)" class="px-2 py-1.5 bg-white border border-mindful-border rounded-lg"></select>
+            <button onclick="resetUserFilter()" class="underline text-gray-500">Xóa lọc</button>
+            <button onclick="selectAllFilteredUsers()" class="underline text-mindful-forest font-bold">Chọn tất cả đang lọc</button>
+            <span id="userCountLabel" class="ml-auto text-gray-500"></span>
+          </div>
+          <div id="userBulkBar" class="hidden flex flex-wrap items-center gap-2 text-xs bg-mindful-amberLight border border-mindful-amber/60 rounded-xl px-3 py-2">
+            <span>Đã chọn <strong id="userBulkCount">0</strong> tài khoản</span>
+            <button onclick="openBulkUser()" class="px-3 py-1 rounded-lg bg-mindful-forest text-white font-bold">Đổi bộ phận / chi nhánh / nhóm quyền</button>
+            <button onclick="clearUserBulk()" class="underline">Bỏ chọn</button>
           </div>
 
           <div id="userAccountsList" class="space-y-1.5 max-h-[520px] overflow-y-auto text-xs"></div>
@@ -940,6 +952,7 @@
         ledger: [],
         snapshots: [],
         supplierBank: [],
+        suppliersExtra: [],
         cutoffDate: "2026-12-22",
         holidays: ["2027-01-01", "2027-04-30", "2027-05-01", "2027-09-02"],
         openingBalance: null,
@@ -1116,7 +1129,7 @@
       userSelect.value = user.id;
       userSelect.disabled = !!deviceLock.locked;
 
-      document.getElementById("activeUserLabel").textContent = `${user.name} [${user.role}]`;
+      document.getElementById("activeUserLabel").textContent = `${user.name} [${user.dept || ROLE_LABELS[user.role] || user.role}]`;
 
       const lockStatus = document.getElementById("deviceLockStatusText");
       const lockLabel = document.getElementById("lockDeviceLabel");
@@ -1131,14 +1144,12 @@
       // Khóa khu vực đặt hàng nếu user là Sảnh hoặc Bếp
       const areaSel = document.getElementById("orderAreaInput");
       const areaBadge = document.getElementById("orderAreaBadge");
-      if (user.role === "MANAGER_HALL") {
-        areaSel.value = "Sảnh";
-        areaSel.disabled = true;
-        areaBadge.textContent = "Sảnh (Quản lý nhà hàng)";
-      } else if (user.role === "CHEF_KITCHEN") {
-        areaSel.value = "Bếp";
-        areaSel.disabled = true;
-        areaBadge.textContent = "Bếp (Bếp trưởng)";
+      renderAreaOptions();
+      const deptName = user.dept || (user.role === "MANAGER_HALL" ? "Sảnh" : user.role === "CHEF_KITCHEN" ? "Bếp" : "");
+      if (["STAFF", "MANAGER_HALL", "CHEF_KITCHEN"].includes(user.role) && deptName) {
+        ensureAreaOption(areaSel, deptName);
+        areaSel.value = deptName; areaSel.disabled = true;
+        areaBadge.textContent = deptName;
       } else {
         areaSel.disabled = false;
         areaBadge.textContent = areaSel.value;
@@ -1348,7 +1359,7 @@
     }
     function searchOrderSuppliers(q) {
       const tokens = normVN(q).split(/\s+/).filter(Boolean);
-      const list = state.suppliers || [];
+      const list = supplierList() || [];
       if (!tokens.length) {
         const sorted = [...list].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
         return { tokens, total: list.length, items: sorted.slice(0, 30) };
@@ -1412,7 +1423,7 @@
       const clr = document.getElementById("orderSupplierClearBtn");
       clr.classList.toggle("hidden", !inp.value);
       if (sel.value) {
-        const s = state.suppliers.find(x => x.id === sel.value);
+        const s = supplierById(sel.value);
         chip.className = "mt-1.5 text-[11px] leading-snug px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800";
         chip.innerHTML = `✓ Đã chọn: <strong>${escapeHtmlSafe(s ? s.name : sel.value)}</strong> • Mã: ${escapeHtmlSafe(sel.value)}${s && s.mst ? " • MST: " + escapeHtmlSafe(s.mst) : ""}`;
       } else if (inp.value.trim()) {
@@ -1483,7 +1494,7 @@
       // Nếu gõ trùng khít tên / mã một NCC thì tự chọn luôn
       if (!sel.value && inp.value.trim()) {
         const q = normVN(inp.value).trim();
-        const exact = (state.suppliers || []).filter(s => normVN(s.name).trim() === q || normVN(s.id) === q);
+        const exact = (supplierList() || []).filter(s => normVN(s.name).trim() === q || normVN(s.id) === q);
         if (exact.length === 1) { orderSupplierMatches = exact; pickOrderSupplier(0); return; }
       }
       updateOrderSupplierChosen();
@@ -1493,7 +1504,7 @@
     function filterOrderSupplierDropdown() {
       const inp = document.getElementById("orderSupplierSearchInput");
       const sel = document.getElementById("orderSupplierSelect");
-      if (inp) inp.placeholder = `Gõ tên, mã hoặc MST nhà cung cấp — hệ thống tự gợi ý (${(state.suppliers || []).length} đối tác)...`;
+      if (inp) inp.placeholder = `Gõ tên, mã hoặc MST nhà cung cấp — hệ thống tự gợi ý (${(supplierList() || []).length} đối tác)...`;
       if (sel && !sel.options.length) sel.innerHTML = `<option value="">-- Chưa chọn NCC --</option>`;
     }
 
@@ -1510,7 +1521,8 @@
       }
       const user = getCurrentUser();
       const supId = document.getElementById("orderSupplierSelect").value;
-      const sup = state.suppliers.find(s => s.id === supId) || { id: "", name: "Chưa chỉ định NCC" };
+      if (!supId) { showToast("Vui lòng chọn nhà cung cấp cho phiếu (gõ để tìm, hoặc bấm + Thêm NCC mới nếu chưa có trong danh sách).", "error"); const _i = document.getElementById("orderSupplierSearchInput"); if (_i) _i.focus(); return; }
+      const sup = supplierById(supId) || { id: "", name: "Chưa chỉ định NCC" };
       const createdDate = document.getElementById("orderCreatedDate").value || new Date().toISOString().slice(0, 10);
       const order = {
         id: "PDX-" + Date.now().toString().slice(-6),
@@ -1674,7 +1686,7 @@
     // ================================================================
     // ĐĂNG NHẬP · PHIÊN LÀM VIỆC · HỘP XÁC NHẬN MẬT KHẨU
     // ================================================================
-    const APP_VERSION = "2026.12.19-4";
+    const APP_VERSION = "2026.12.22-5";
     const SESSION_KEY = "mindful_ap_session_v1";
     const LAST_USER_KEY = "mindful_ap_last_user_v1";
     const ROLE_LABELS = { HRM: "Nhân sự (HRM)", CEO: "Giám đốc (CEO)", ACCOUNTANT: "Kế toán", MANAGER_HALL: "Quản lý nhà hàng - Sảnh", CHEF_KITCHEN: "Bếp trưởng - Bếp" };
@@ -1712,7 +1724,7 @@
 
     function showLogin(preselectId) {
       const sel = $id("loginUserSelect");
-      sel.innerHTML = state.users.map(u => `<option value="${escapeHtmlSafe(u.id)}">${escapeHtmlSafe(u.name)} — ${escapeHtmlSafe(ROLE_LABELS[u.role] || u.role)}</option>`).join("");
+      sel.innerHTML = state.users.map(u => `<option value="${escapeHtmlSafe(u.id)}">${escapeHtmlSafe(u.name)} — ${escapeHtmlSafe(u.dept || ROLE_LABELS[u.role] || u.role)}</option>`).join("");
       let pre = preselectId || null;
       if (!pre) { try { pre = localStorage.getItem(LAST_USER_KEY); } catch { } }
       if (pre && state.users.some(u => u.id === pre)) sel.value = pre;
@@ -1913,36 +1925,6 @@
       s.dataset.shown = shown ? "0" : "1";
       btn.textContent = shown ? "Hiện" : "Ẩn";
     }
-    function userCardHtml(u) {
-      const isHrm = u.role === "HRM" || (u.permissions || []).includes("ALL");
-      const allowed = getAllowedTabsForUser(u);
-      const perm = isHrm
-        ? `<div class="text-[11px] text-emerald-700 font-semibold mt-1.5">Toàn quyền: xem tất cả hạng mục và phân quyền cho người khác</div>`
-        : `<div class="mt-2 pt-2 border-t border-mindful-border/70">
-             <div class="text-[10px] font-bold uppercase tracking-wide text-gray-500 mb-1">Được xem các hạng mục</div>
-             <div class="flex flex-wrap gap-x-3 gap-y-1.5">
-               ${Object.entries(TAB_LABELS).map(([id, label]) => `
-                 <label class="inline-flex items-center gap-1 text-[11px] font-semibold text-mindful-forest cursor-pointer">
-                   <input type="checkbox" class="accent-mindful-forest w-3.5 h-3.5" ${allowed.includes(id) ? "checked" : ""} onchange="toggleUserTab('${u.id}', '${id}', this.checked)" />${label}
-                 </label>`).join("")}
-             </div>
-             ${Array.isArray(u.tabs) ? `<button onclick="resetUserTabs('${u.id}')" class="mt-1.5 text-[10px] underline text-gray-500">Về mặc định theo vai trò</button>` : ""}
-           </div>`;
-      return `
-        <div class="p-2.5 rounded-xl border border-mindful-border bg-mindful-cream/50">
-          <div class="flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="font-bold text-mindful-forest truncate">${escapeHtmlSafe(u.name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-mindful-amberLight text-mindful-bronze">${escapeHtmlSafe(ROLE_LABELS[u.role] || u.role)}</span></div>
-              <div class="text-[11px] text-gray-500">CN: ${escapeHtmlSafe(u.branch)} • MK: <span class="text-emerald-700 font-semibold">đã mã hóa</span> (quên thì bấm Đổi MK)</div>
-            </div>
-            <div class="flex items-center gap-1.5 flex-shrink-0">
-              <button onclick="editUserPasswordQuick('${u.id}')" class="px-2 py-1 rounded-lg bg-white border border-mindful-border font-bold text-[11px]">Đổi MK</button>
-              ${u.role !== "HRM" ? `<button onclick="deleteUserAccount('${u.id}')" class="px-2 py-1 rounded-lg bg-red-50 text-red-700 font-bold text-[11px]">Xóa</button>` : ""}
-            </div>
-          </div>
-          ${perm}
-        </div>`;
-    }
     async function editUserPasswordQuick(userId) {
       const u = state.users.find(x => x.id === userId);
       if (!u) return;
@@ -1969,10 +1951,13 @@
     }
     function getVisibleOrdersForMe() {
       const u = getCurrentUser();
-      let list = state.orders;
-      if (u.branch && u.branch !== "ALL") list = list.filter(o => o.branch === u.branch);
-      else if (state.branch !== "ALL") list = list.filter(o => o.branch === state.branch);
-      return list;
+      if (isFinanceRole(u)) {
+        let list = state.orders;
+        if (u.branch && u.branch !== "ALL") list = list.filter(o => o.branch === u.branch);
+        else if (state.branch !== "ALL") list = list.filter(o => o.branch === state.branch);
+        return list;
+      }
+      return state.orders.filter(o => o.createdByUserId ? o.createdByUserId === u.id : o.branch === u.branch);   // chỉ phiếu do mình lập
     }
     function filteredMyOrders() {
       const dateF = $id("myOrdersDateFilter") ? $id("myOrdersDateFilter").value : "ACTIVE";
@@ -2161,6 +2146,7 @@
             </div>
           </div>
           <h2 style="text-align:center; font-size:15px; margin:8px 0 4px; font-weight:700;">PHIẾU ĐỀ XUẤT</h2>
+          ${t.id ? `<div style="text-align:center; font-weight:700; font-size:11px; margin:-1px 0 5px;">Mã phiếu: <span style="border:1.5px solid #000; padding:1px 8px; letter-spacing:.5px;">${escapeHtmlSafe(t.id)}</span> <span style="font-weight:400; font-size:8.5px;">(NCC vui lòng ghi mã phiếu này vào hóa đơn)</span></div>` : ""}
           <div style="display:flex; gap:14px;"><div style="flex:1;">Họ và tên: <strong>${escapeHtmlSafe(t.requester)}</strong></div><div style="flex:1.2;">Phòng/ Bộ Phận: <strong>${escapeHtmlSafe(t.dept)}</strong></div></div>
           <div style="display:flex; gap:10px; margin:3px 0 5px;"><div style="flex:1;">Ngân sách đã duyệt: ________</div><div style="flex:1;">Ngân sách phát sinh: ________</div><div style="flex:1;">Nguồn ngân sách: ________</div></div>
           <table style="width:100%; border-collapse:collapse; font-size:9px;">
@@ -2253,6 +2239,7 @@
     function softRender() {
       const br = $id("orderBranchInput") ? $id("orderBranchInput").value : "";
       renderAll();
+      refreshLoginUsers();
       if (br && Array.from($id("orderBranchInput").options).some(o => o.value === br) && (getCurrentUser().branch === "ALL" || !getCurrentUser().branch)) $id("orderBranchInput").value = br;
       if (!state.users.some(u => u.id === state.activeUserId) && !deviceLock.locked) { clearSession(); showLogin(); }
     }
@@ -2336,7 +2323,7 @@
     // ================================================================
     // v3 — TIỆN ÍCH CHUNG · NGÀY LÀM VIỆC · FILE TRÊN GOOGLE DRIVE · HÓA ĐƠN
     // ================================================================
-    const COLLECTIONS = ["orders", "invoices", "ledger", "snapshots", "supplierBank"];
+    const COLLECTIONS = ["orders", "invoices", "ledger", "snapshots", "supplierBank", "suppliersExtra"];
     const TOLERANCE = 1000; // sai lệch ≤ 1.000đ coi là khớp (làm tròn)
     const fileCache = new Map();
 
@@ -2362,13 +2349,14 @@
       return d;
     }
     function userById(id) { return state.users.find(u => u.id === id); }
-    function isFinanceRole(u) { return !!u && (u.role === "HRM" || u.role === "ACCOUNTANT" || u.role === "CEO"); }
-    function canConfirmPayment(u) { return !!u && (u.role === "HRM" || u.role === "ACCOUNTANT"); }
-    function supplierById(id) { return state.suppliers.find(s => s.id === id); }
+    function isFinanceRole(u) { return !!u && (u.role === "HRM" || u.role === "ACCOUNTANT" || u.role === "CEO" || u.seeAll === true); }
+    function canConfirmPayment(u) { return !!u && (u.role === "HRM" || u.role === "ACCOUNTANT" || u.canPay === true); }
+    function supplierById(id) { return supplierList().find(s => s.id === id); }
     function orderById(id) { return state.orders.find(o => o.id === id); }
     function invoiceById(id) { return state.invoices.find(i => i.id === id); }
     function prNote(o) {   // ghi chú tự động trên phiếu B.05: tên NCC + ghi chú người lập
       const parts = [];
+      if (o.id) parts.push("Mã phiếu " + o.id);
       if (o.supplierName && o.supplierName !== "Chưa chỉ định NCC") parts.push("NCC: " + o.supplierName);
       if (o.note) parts.push(o.note);
       return parts.join(" — ");
@@ -2377,11 +2365,6 @@
     // ---------- Hóa đơn: trạng thái · hạn xử lý (2 ngày làm việc) ----------
     function candidateOrders(inv) {   // phiếu đã nhận hàng, cùng NCC, chưa gắn hóa đơn nào
       return state.orders.filter(o => o.status === "APPROVED" && o.receipt && !o.invoiceId && o.supplierId && o.supplierId === inv.supplierId);
-    }
-    function invOwnerId(inv) {
-      if (inv.ownerUserId) return inv.ownerUserId;
-      const c = candidateOrders(inv)[0];
-      return c ? c.createdByUserId || "" : "";
     }
     function invDntt(inv) { return Array.isArray(inv.dntt) ? inv.dntt : []; }
     function invPayments(inv) { return Array.isArray(inv.payments) ? inv.payments : []; }
@@ -2397,6 +2380,7 @@
       const firstDntt = invDntt(inv)[0];
       if (paid) return { key: "PAID", label: "Đã thanh toán", late: !!(firstDntt && new Date(firstDntt.at) > dl), deadline: dl };
       if (firstDntt) return { key: "PROPOSED", label: "Đã đề xuất thanh toán", late: new Date(firstDntt.at) > dl, deadline: dl };
+      if (invNeedsClaim(inv)) { const lateC = Date.now() > dl.getTime(); return { key: "CONFIRM", label: lateC ? "Quá hạn — chưa ai nhận hóa đơn" : "Chờ người phụ trách nhận", late: lateC, deadline: dl }; }
       const hasOrders = (inv.orderIds || []).length > 0 || candidateOrders(inv).length > 0;
       if (!hasOrders) return { key: "HOLD", label: "Chờ nhận hàng", late: false };
       const late = Date.now() > dl.getTime();
@@ -2411,16 +2395,6 @@
       return ms >= 0 ? `Còn ${txt} (hạn ${fmtDT(st.deadline.toISOString())})` : `TRỄ ${txt}`;
     }
     // Hóa đơn cần "tôi" xử lý (chấm đỏ)
-    function myInvoiceTasks() {
-      const u = getCurrentUser();
-      return state.invoices.filter(inv => {
-        const st = invStatus(inv);
-        if (st.key === "UNASSIGNED") return canConfirmPayment(u) || u.role === "HRM";
-        if (st.key !== "TODO" && st.key !== "LATE") return false;
-        const owner = invOwnerId(inv);
-        return owner ? owner === u.id : canConfirmPayment(u);
-      });
-    }
 
     // ---------- File lưu trên Google Drive qua Apps Script ----------
     function fileToDataUrl(file) {
@@ -2506,7 +2480,7 @@
     let remoteCfg = "";
     let remoteMaster = "";
     function itemSignature(o) { const { updatedAt, ...rest } = o; return JSON.stringify(rest); }
-    function configSignature() { return JSON.stringify([state.users, state.branches, state.goLiveDate, state.docGraceDays, state.cutoffDate, state.holidays, state.openingBalance]); }
+    function configSignature() { return JSON.stringify([state.users, state.branches, state.goLiveDate, state.docGraceDays, state.cutoffDate, state.holidays, state.openingBalance, state.depts]); }
     function refreshSignatures() {
       const now = nowISO();
       itemSigMap.clear();
@@ -2562,7 +2536,9 @@
         if (remote.cutoffDate) state.cutoffDate = remote.cutoffDate;
         if (Array.isArray(remote.holidays)) state.holidays = remote.holidays;
         if (remote.openingBalance !== undefined) state.openingBalance = remote.openingBalance;
+        if (Array.isArray(remote.depts) && remote.depts.length) state.depts = remote.depts;
         state.configUpdatedAt = remote.configUpdatedAt;
+        normalizeUsers();
         changed = true;
       }
       if (Array.isArray(remote.users) && remote.users.some(u => typeof u.password === "string" && u.password)) {
@@ -2592,7 +2568,7 @@
         if (items.length) payload[c] = items;
       }
       if (String(state.configUpdatedAt || "") > String(remoteCfg || "")) {
-        payload.config = { users: state.users, branches: state.branches, goLiveDate: state.goLiveDate, docGraceDays: state.docGraceDays, cutoffDate: state.cutoffDate, holidays: state.holidays, openingBalance: state.openingBalance, configUpdatedAt: state.configUpdatedAt };
+        payload.config = { users: state.users, branches: state.branches, goLiveDate: state.goLiveDate, docGraceDays: state.docGraceDays, cutoffDate: state.cutoffDate, holidays: state.holidays, openingBalance: state.openingBalance, depts: state.depts, configUpdatedAt: state.configUpdatedAt };
       }
       if (String(state.masterUpdatedAt || "") > String(remoteMaster || "")) {
         payload.master = { catalog: state.catalog, suppliers: state.suppliers, cnReport: state.cnReport, cnPeriod: state.cnPeriod, masterUpdatedAt: state.masterUpdatedAt };
@@ -2710,7 +2686,7 @@
     function recvVisibleOrders() {
       const u = getCurrentUser();
       let list = getVisibleOrdersForMe().filter(o => o.status === "APPROVED" && !o.archived);
-      if (recvScope === "MINE") list = list.filter(o => o.createdByUserId ? o.createdByUserId === u.id : true);
+      if (recvScope === "MINE" || !isFinanceRole(u)) list = list.filter(o => o.createdByUserId ? o.createdByUserId === u.id : true);
       return list;
     }
     function newRecvDraft(o) {
@@ -2722,7 +2698,7 @@
         supplierText: "",
         lines: o.items.map((it, i) => {
           const l = r && r.lines[i];
-          return { qty: l ? l.qtyReceived : it.qty, quality: l ? l.quality : "", expiry: l ? l.expiry : "", note: l ? l.note : "", checked: l ? true : false };
+          return { qty: l ? l.qtyReceived : it.qty, quality: l ? l.quality : "", expiry: l ? l.expiry : "", note: l ? l.note : "", price: l && l.price ? l.price : "", checked: l ? true : false };
         })
       };
     }
@@ -2757,7 +2733,7 @@
           </div>
           ${needSup ? `<label class="block text-xs"><span class="font-bold text-red-700">Phiếu chưa có NCC — chọn NCC giao hàng (bắt buộc để khớp hóa đơn)</span>
               <input type="text" list="recvSupList" value="${escapeHtmlSafe(d.supplierText)}" oninput="setRecv('${o.id}', null, 'supplierText', this.value)" placeholder="Gõ tên NCC..." class="mt-1 w-full px-3 py-2 rounded-xl border border-red-300" />
-              <datalist id="recvSupList">${state.suppliers.map(s => `<option value="${escapeHtmlSafe(s.name)} [${escapeHtmlSafe(s.id)}]"></option>`).join("")}</datalist></label>` : ""}
+              <datalist id="recvSupList">${supplierList().map(s => `<option value="${escapeHtmlSafe(s.name)} [${escapeHtmlSafe(s.id)}]"></option>`).join("")}</datalist></label>` : ""}
           <div class="flex items-center justify-between">
             <div class="text-xs font-bold text-mindful-forest">Rà soát từng mặt hàng (số lượng • chất lượng • hạn sử dụng)</div>
             <button onclick="recvAllFull('${o.id}')" class="px-3 py-1.5 rounded-xl bg-mindful-amberLight text-mindful-bronze border border-mindful-amber/60 text-[11px] font-bold">Nhận đủ tất cả</button>
@@ -2770,11 +2746,12 @@
                     <span class="text-gray-500"> • ĐVT ${escapeHtmlSafe(it.unit || "—")} • Đặt <strong>${escapeHtmlSafe(it.qty)}</strong></span></div>
                   <label class="inline-flex items-center gap-1 font-bold text-emerald-800 flex-shrink-0"><input type="checkbox" ${l.checked ? "checked" : ""} onchange="setRecv('${o.id}', ${i}, 'checked', this.checked)" class="accent-emerald-600 w-4 h-4" /> Đã kiểm</label>
                 </div>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                   <label>SL thực nhận<input type="number" min="0" step="any" value="${escapeHtmlSafe(l.qty)}" oninput="setRecv('${o.id}', ${i}, 'qty', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white font-bold text-center" /></label>
                   <label>Chất lượng<select onchange="setRecv('${o.id}', ${i}, 'quality', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white">
                     <option value="" ${!l.quality ? "selected" : ""}>-- chọn --</option><option value="OK" ${l.quality === "OK" ? "selected" : ""}>Đạt</option><option value="BAD" ${l.quality === "BAD" ? "selected" : ""}>Không đạt</option></select></label>
                   <label>Hạn sử dụng<input type="date" value="${escapeHtmlSafe(l.expiry)}" onchange="setRecv('${o.id}', ${i}, 'expiry', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white" /></label>
+                  <label>Đơn giá (nếu biết)<input type="number" min="0" step="any" value="${escapeHtmlSafe(l.price)}" placeholder="Không bắt buộc" oninput="setRecv('${o.id}', ${i}, 'price', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white" /></label>
                   <label>Ghi chú / lý do thiếu hoặc dư<input type="text" value="${escapeHtmlSafe(l.note)}" oninput="setRecv('${o.id}', ${i}, 'note', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-mindful-border bg-white" /></label>
                 </div>
               </div>`; }).join("")}
@@ -2803,7 +2780,7 @@
       if (short >= 0) { showToast(`Dòng ${short + 1} nhận thiếu — vui lòng ghi lý do ở cột Ghi chú.`, "error"); return; }
       const over = d.lines.findIndex((l, i) => Number(l.qty) > Number(o.items[i].qty) && !String(l.note || "").trim());
       if (over >= 0) { showToast(`Dòng ${over + 1} nhận DƯ so với đặt — bắt buộc ghi lý do nhập dư ở cột Ghi chú.`, "error"); return; }
-      const lines = d.lines.map((l, i) => ({ qtyOrdered: Number(o.items[i].qty), qtyReceived: Number(l.qty) || 0, quality: l.quality, expiry: l.expiry || "", note: l.note || "", checked: true }));
+      const lines = d.lines.map((l, i) => ({ qtyOrdered: Number(o.items[i].qty), qtyReceived: Number(l.qty) || 0, quality: l.quality, expiry: l.expiry || "", note: l.note || "", price: Number(l.price) > 0 ? Number(l.price) : 0, checked: true }));
       const full = lines.every(l => l.qtyReceived >= l.qtyOrdered && l.quality === "OK");
       o.receipt = { date: d.date, deliveryNo: d.deliveryNo || "", deliverer: d.deliverer || "", by: getCurrentUser().name, byId: getCurrentUser().id, at: nowISO(), lines, full, nccFiles: (o.receipt && o.receipt.nccFiles) || [] };
       o.receivedEnough = full;
@@ -2902,7 +2879,7 @@
             <h2 class="font-display font-bold text-sm sm:text-lg text-mindful-forest flex items-center gap-2"><i data-lucide="package-check" class="w-4 h-4 sm:w-5 sm:h-5 text-mindful-amber"></i> Nhận Hàng — rà soát &amp; tích kiểm</h2>
             <p class="text-xs text-gray-500 mt-0.5">Chỉ phiếu đã được CEO duyệt mới nhận hàng. Người lập phiếu rà soát từng mặt hàng: ngày nhận, số lượng, chất lượng, hạn sử dụng. Tool tự lập <strong>Phiếu nhận hàng nội bộ</strong> (A5) để so với phiếu của NCC và hóa đơn.</p>
           </div>
-          <div class="flex gap-2 text-xs">
+          <div class="flex gap-2 text-xs ${isFinanceRole(u) ? "" : "hidden"}">
             <button onclick="setRecvScope('MINE')" class="px-3 py-1.5 rounded-xl font-bold ${recvScope === "MINE" ? "bg-mindful-amber text-mindful-forest" : "bg-white border border-mindful-border text-gray-700"}">Phiếu của tôi</button>
             <button onclick="setRecvScope('ALL')" class="px-3 py-1.5 rounded-xl font-bold ${recvScope === "ALL" ? "bg-mindful-amber text-mindful-forest" : "bg-white border border-mindful-border text-gray-700"}">Cả chi nhánh</button>
           </div>
@@ -2923,16 +2900,9 @@
       const t = String(text || "").trim();
       const m = /\[([^\]]+)\]\s*$/.exec(t);
       if (m && supplierById(m[1])) return supplierById(m[1]);
-      return state.suppliers.find(s => s.name.toLowerCase() === t.toLowerCase()) || state.suppliers.find(s => s.mst && s.mst === t) || null;
+      return supplierList().find(s => s.name.toLowerCase() === t.toLowerCase()) || supplierList().find(s => s.mst && s.mst === t) || null;
     }
-    function supDatalist(id) { return `<datalist id="${id}">${state.suppliers.map(s => `<option value="${escapeHtmlSafe(s.name)} [${escapeHtmlSafe(s.id)}]"></option>`).join("")}</datalist>`; }
-    function invVisibleToMe(inv) {
-      const u = getCurrentUser();
-      if (isFinanceRole(u)) return true;
-      if (inv.ownerUserId === u.id) return true;
-      if ((inv.orderIds || []).some(id => { const o = orderById(id); return o && o.createdByUserId === u.id; })) return true;
-      return candidateOrders(inv).some(o => o.createdByUserId === u.id);
-    }
+    function supDatalist(id) { return `<datalist id="${id}">${supplierList().map(s => `<option value="${escapeHtmlSafe(s.name)} [${escapeHtmlSafe(s.id)}]"></option>`).join("")}</datalist>`; }
     function invLabel(inv) { return `${inv.number || "—"}${inv.series ? "/" + inv.series : ""}`; }
 
     function invCardHtml(inv) {
@@ -2940,7 +2910,7 @@
       const sup = supplierById(inv.supplierId);
       const owner = userById(invOwnerId(inv));
       const tone = st.key === "LATE" ? "border-red-500 bg-red-50/70 ring-2 ring-red-200" : st.key === "TODO" ? "border-amber-300 bg-amber-50/50" : st.key === "UNASSIGNED" ? "border-blue-300 bg-blue-50/50" : "border-mindful-border bg-white";
-      const chip = { LATE: "bg-red-600 text-white", TODO: "bg-amber-100 text-mindful-bronze", HOLD: "bg-gray-100 text-gray-700", UNASSIGNED: "bg-blue-100 text-blue-800", PROPOSED: "bg-indigo-100 text-indigo-800", PAID: "bg-emerald-100 text-emerald-800", CANCELLED: "bg-gray-200 text-gray-600" }[st.key];
+      const chip = { LATE: "bg-red-600 text-white", TODO: "bg-amber-100 text-mindful-bronze", HOLD: "bg-gray-100 text-gray-700", UNASSIGNED: "bg-blue-100 text-blue-800", CONFIRM: "bg-orange-100 text-orange-800", PROPOSED: "bg-indigo-100 text-indigo-800", PAID: "bg-emerald-100 text-emerald-800", CANCELLED: "bg-gray-200 text-gray-600" }[st.key];
       const orders = (inv.orderIds || []).map(orderById).filter(Boolean);
       const remainingPropose = Number(inv.total || 0) - invProposed(inv);
       const files = inv.files || [];
@@ -2960,6 +2930,9 @@
             ${st.deadline ? `<span class="${st.key === "LATE" ? "text-red-700 font-bold" : ""}">${invCountdownText(inv, st)}</span>` : ""}
             ${invPaid(inv) ? `<span>Đã chi: <strong>${fmtMoney(invPaid(inv))}</strong></span>` : ""}
           </div>
+          ${st.key === "CONFIRM" ? `<div class="mt-1.5 text-[11px] bg-orange-50 border border-orange-200 rounded-lg px-2.5 py-1.5">Nhiều người cùng order NCC này. Ứng viên: <strong>${candidateUsers(inv).map(id => escapeHtmlSafe((userById(id) || {}).name || id)).join(", ")}</strong>. Ai bấm <strong>Nhận hóa đơn này</strong> trước sẽ là người phụ trách và mới bị tính hạn 2 ngày.</div>` : ""}
+          ${orders.length ? linkCompareHtml(inv, orders) : ""}
+          ${inv.linkedBy && orders.length ? `<div class="text-[10px] text-gray-400">Gắn phiếu: ${({ PDX: "tự động theo mã PDX trên hóa đơn", DELIVERY: "tự động theo số phiếu giao hàng", MANUAL: "người phụ trách chọn" })[inv.linkedBy] || inv.linkedBy}</div>` : ""}
           ${orders.length ? `<div class="mt-1.5 flex flex-wrap gap-1">${orders.map(o => `<span class="px-2 py-0.5 rounded-full bg-mindful-cream border border-mindful-border text-[10px] font-bold text-mindful-forest">${escapeHtmlSafe(o.id)}${o.receipt && !o.receipt.full ? " ⚠ giao thiếu" : ""}</span>`).join("")}</div>` : ""}
           ${invIncomplete(inv) && st.key !== "CANCELLED" ? `<div class="mt-1.5 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1">Cần nhập số HĐ, ngày hóa đơn và tổng tiền trước khi lập Đề nghị thanh toán.</div>` : ""}
           ${invDupes(inv).length && canConfirmPayment(u) && !inv.archived ? `<div class="mt-1.5 text-[11px] bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5"><div class="font-bold text-mindful-bronze">⚠ Có thể trùng với hóa đơn đã có:</div>${invDupes(inv).map(o => `<div class="flex items-center justify-between gap-2 mt-0.5"><span>${escapeHtmlSafe(invLabel(o))} • ${fmtDMY(o.date)} • ${fmtMoney(o.total)} ₫ • ${escapeHtmlSafe(invStatus(o).label)}</span><button onclick="mergeInvoice('${inv.id}', '${o.id}')" class="px-2 py-0.5 rounded bg-mindful-forest text-white font-bold whitespace-nowrap">Gộp bản này vào đó</button></div>`).join("")}</div>` : (invDupes(inv).length ? `<div class="mt-1.5 text-[11px] font-bold text-mindful-bronze">⚠ Có thể trùng với hóa đơn khác — báo Kế toán kiểm tra.</div>` : "")}
@@ -2968,6 +2941,7 @@
             ${files.map(f => `<button onclick="openCloudFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-mindful-border font-bold text-mindful-forest">📎 ${escapeHtmlSafe(f.name.length > 22 ? f.name.slice(0, 20) + "…" : f.name)}</button>`).join("")}
             ${inv.linkUrl ? `<a href="${escapeHtmlSafe(inv.linkUrl)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-white border border-blue-300 font-bold text-blue-700">🔗 Mở link tra cứu hóa đơn</a>` : ""}
             ${!files.length && !inv.linkUrl ? `<span class="px-2 py-1 text-red-600 font-bold">Chưa có file hóa đơn</span>` : ""}
+            ${st.key === "CONFIRM" && candidateUsers(inv).includes(u.id) ? `<button onclick="claimInvoice('${inv.id}')" class="px-3 py-1 rounded-lg bg-orange-600 text-white font-bold">Nhận hóa đơn này</button>` : ""}
             <button onclick="openInvoiceForm('${inv.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-mindful-border font-bold">Sửa thông tin / thêm file</button>
             ${st.key !== "CANCELLED" && st.key !== "PAID" ? `<button onclick="openLinkOrders('${inv.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-mindful-border font-bold">${orders.length ? "Đổi phiếu order" : "Chọn phiếu order"}</button>` : ""}
             ${(st.key === "TODO" || st.key === "LATE" || st.key === "HOLD") && invIncomplete(inv) ? `<button onclick="openInvoiceForm('${inv.id}')" class="px-3 py-1 rounded-lg bg-red-600 text-white font-bold">Nhập số HĐ, ngày, tiền</button>` : ""}
@@ -3009,11 +2983,9 @@
       const sup = parseSupInput($id("invSup").value);
       const number = $id("invNumber").value.trim(), series = $id("invSeries").value.trim(), date = $id("invDate").value, total = Number($id("invTotal").value || 0);
       if (!sup) return err("Hãy chọn nhà cung cấp từ danh sách gợi ý.");
-      if (!number) return err("Vui lòng nhập số hóa đơn.");
-      if (!date) return err("Vui lòng nhập ngày hóa đơn.");
-      if (!(total > 0)) return err("Vui lòng nhập tổng tiền thanh toán.");
-      const key = `${sup.mst || sup.id}|${series}|${number}`;
-      if (state.invoices.some(i => i.id !== id && !i.cancelled && i.key === key)) return err("Hóa đơn này đã có trong hệ thống (trùng NCC + ký hiệu + số hóa đơn).");
+      if (total < 0) return err("Tổng tiền không hợp lệ.");
+      const key = number ? `${sup.mst || sup.id}|${series}|${number}` : "MANUAL|" + (id || Date.now());
+      if (number && state.invoices.some(i => i.id !== id && !i.cancelled && i.key === key)) return err("Hóa đơn này đã có trong hệ thống (trùng NCC + ký hiệu + số hóa đơn).");
       let meta = null;
       const f = $id("invFile").files[0];
       if (f) { try { showToast("Đang tải file lên...", "info"); meta = await cloudPutFile(f); } catch (e) { return err(e.message); } }
@@ -3037,36 +3009,6 @@
     }
 
     // ---------- Chọn phiếu order cho hóa đơn ----------
-    function openLinkOrders(id) {
-      const inv = invoiceById(id);
-      if (!inv.supplierId) { showToast("Hãy xác định NCC cho hóa đơn trước (bấm Sửa thông tin).", "error"); return; }
-      const u = getCurrentUser();
-      const pool = state.orders.filter(o => o.status === "APPROVED" && o.receipt && (!o.invoiceId || o.invoiceId === inv.id) &&
-        (isFinanceRole(u) || o.createdByUserId === u.id || (inv.orderIds || []).includes(o.id)));
-      const same = pool.filter(o => o.supplierId === inv.supplierId), other = pool.filter(o => o.supplierId !== inv.supplierId);
-      const row = o => `<label class="flex items-start gap-2 p-2 rounded-xl border border-mindful-border bg-white cursor-pointer">
-        <input type="checkbox" class="lk-check mt-0.5 accent-mindful-forest" value="${o.id}" ${(inv.orderIds || []).includes(o.id) ? "checked" : ""} />
-        <span class="text-xs"><strong class="text-mindful-forest">${escapeHtmlSafe(o.id)}</strong> • ${escapeHtmlSafe(o.supplierName)} • nhận ${fmtDMY(o.receipt.date)} • ${o.items.length} dòng ${o.receipt.full ? "" : '<span class="text-red-600 font-bold">⚠ giao thiếu</span>'}<br><span class="text-gray-500">${escapeHtmlSafe(o.requester)} — ${escapeHtmlSafe(o.branch)}</span></span></label>`;
-      openModal(`
-        <h3 class="font-display font-bold text-base text-mindful-forest mb-1">Hóa đơn ${escapeHtmlSafe(invLabel(inv))} thanh toán cho phiếu order nào?</h3>
-        <p class="text-xs text-gray-500 mb-3">NCC: <strong>${escapeHtmlSafe(inv.supplierName)}</strong> • ${fmtMoney(inv.total)} ₫. Chỉ hiện phiếu đã được CEO duyệt, đã nhận hàng và chưa gắn hóa đơn khác.</p>
-        <div class="space-y-1.5 max-h-72 overflow-y-auto">${same.map(row).join("") || '<p class="text-xs text-gray-400">Chưa có phiếu đã nhận hàng của NCC này.</p>'}
-          ${other.length ? `<div class="text-[11px] font-bold text-gray-500 pt-2">Phiếu của NCC khác (chỉ chọn nếu NCC đã được ghi sai)</div>${other.map(row).join("")}` : ""}</div>
-        <div class="flex justify-end gap-2 mt-4">
-          <button onclick="saveLinkOrders('${inv.id}')" class="px-4 py-2 rounded-xl bg-mindful-forest text-white text-xs font-bold">Lưu</button>
-          <button onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-gray-700 text-xs font-bold">Đóng</button>
-        </div>`);
-    }
-    function saveLinkOrders(id) {
-      const inv = invoiceById(id);
-      const ids = Array.from(document.querySelectorAll(".lk-check:checked")).map(e => e.value);
-      (inv.orderIds || []).forEach(oid => { const o = orderById(oid); if (o && o.invoiceId === inv.id) o.invoiceId = ""; });
-      inv.orderIds = ids;
-      ids.forEach(oid => { const o = orderById(oid); if (o) o.invoiceId = inv.id; });
-      inv.ownerUserId = ids.length ? getCurrentUser().id : "";
-      saveState(); closeModal(); renderAll();
-      showToast(ids.length ? `Đã gắn ${ids.length} phiếu order vào hóa đơn.` : "Đã bỏ liên kết phiếu order.", "success");
-    }
 
     // ---------- Giấy đề nghị thanh toán (B.03): ký tay, để trống phần ký ----------
     function dnttModalHtml(ctx) {
@@ -3369,7 +3311,7 @@
           const hours = late ? Math.round(((doneAt || new Date()) - dl) / 3600000) : 0;
           return { inv, late, hours, done: !!doneAt, deadline: dl };
         });
-        out.push({ name: u ? u.name : oid, total: details.length, late: details.filter(d => d.late).length, onTime: details.filter(d => !d.late && d.done).length, open: details.filter(d => !d.done && !d.late).length, details });
+        out.push({ name: u ? u.name : oid, dept: u ? userUnit(u) : "", total: details.length, late: details.filter(d => d.late).length, onTime: details.filter(d => !d.late && d.done).length, open: details.filter(d => !d.done && !d.late).length, details });
       });
       return out.sort((a, b) => b.late - a.late);
     }
@@ -3377,8 +3319,8 @@
       const m = $id("kpiMonth").value;
       const aoa = [["Người phụ trách", "Hóa đơn", "NCC", "Về lúc", "Hạn xử lý", "Lập đề nghị lúc", "Trạng thái", "Trễ (giờ)"]];
       kpiRows(m).forEach(r => r.details.forEach(d => aoa.push([r.name, invLabel(d.inv), d.inv.supplierName, fmtDT(d.inv.receivedAt), fmtDT(d.deadline.toISOString()), invDntt(d.inv)[0] ? fmtDT(invDntt(d.inv)[0].at) : "", d.late ? "TRỄ" : d.done ? "Đúng hạn" : "Đang trong hạn", d.hours])));
-      const summary = [["Người phụ trách", "Tổng hóa đơn", "Đúng hạn", "Trễ", "Đang trong hạn"]];
-      kpiRows(m).forEach(r => summary.push([r.name, r.total, r.onTime, r.late, r.open]));
+      const summary = [["Người phụ trách", "Khối › Bộ phận", "Tổng hóa đơn", "Đúng hạn", "Trễ", "Đang trong hạn"]];
+      kpiRows(m).forEach(r => summary.push([r.name, r.dept, r.total, r.onTime, r.late, r.open]));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summary), "Tong hop");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Chi tiet");
@@ -3393,8 +3335,8 @@
           <span class="text-gray-500">Hạn xử lý: 2 ngày làm việc (không tính Chủ nhật và ngày lễ) kể từ lúc hóa đơn về; “xử lý” = lập Giấy đề nghị thanh toán.</span>
           <button onclick="exportKpiExcel()" class="ml-auto px-3 py-2 rounded-xl bg-mindful-forest text-white font-bold">Xuất Excel cho HCNS</button>
         </div>
-        <div class="bg-white rounded-2xl border border-mindful-border overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-mindful-forest text-white"><tr><th class="py-2 px-3">Người phụ trách</th><th class="py-2 px-2 text-center">Tổng HĐ</th><th class="py-2 px-2 text-center">Đúng hạn</th><th class="py-2 px-2 text-center">Trễ</th><th class="py-2 px-2 text-center">Đang trong hạn</th></tr></thead>
-          <tbody class="divide-y divide-mindful-border">${rows.map(r => `<tr><td class="py-2 px-3 font-bold text-mindful-forest">${escapeHtmlSafe(r.name)}</td><td class="py-2 px-2 text-center">${r.total}</td><td class="py-2 px-2 text-center text-emerald-700 font-bold">${r.onTime}</td><td class="py-2 px-2 text-center ${r.late ? "text-red-600 font-extrabold" : ""}">${r.late}</td><td class="py-2 px-2 text-center">${r.open}</td></tr>`).join("") || `<tr><td colspan="5" class="py-6 text-center text-gray-400">Chưa có hóa đơn trong tháng này.</td></tr>`}</tbody></table></div>`;
+        <div class="bg-white rounded-2xl border border-mindful-border overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-mindful-forest text-white"><tr><th class="py-2 px-3">Người phụ trách</th><th class="py-2 px-2">Khối › Bộ phận</th><th class="py-2 px-2 text-center">Tổng HĐ</th><th class="py-2 px-2 text-center">Đúng hạn</th><th class="py-2 px-2 text-center">Trễ</th><th class="py-2 px-2 text-center">Đang trong hạn</th></tr></thead>
+          <tbody class="divide-y divide-mindful-border">${rows.map(r => `<tr><td class="py-2 px-3 font-bold text-mindful-forest">${escapeHtmlSafe(r.name)}</td><td class="py-2 px-2 text-[11px] text-gray-600">${escapeHtmlSafe(r.dept || "")}</td><td class="py-2 px-2 text-center">${r.total}</td><td class="py-2 px-2 text-center text-emerald-700 font-bold">${r.onTime}</td><td class="py-2 px-2 text-center ${r.late ? "text-red-600 font-extrabold" : ""}">${r.late}</td><td class="py-2 px-2 text-center">${r.open}</td></tr>`).join("") || `<tr><td colspan="6" class="py-6 text-center text-gray-400">Chưa có hóa đơn trong tháng này.</td></tr>`}</tbody></table></div>`;
     }
 
     function setDebtView(v) { debtView = v; renderDebtSection(); }
@@ -3415,13 +3357,13 @@
       else banner.classList.add("hidden");
 
       const cnt = k => mine.filter(i => !i.archived && invStatus(i).key === k).length;
-      const filters = [["ACTION", `Cần xử lý (${tasks.length})`], ["HOLD", `Chờ nhận hàng (${cnt("HOLD")})`], ["PROPOSED", `Đã đề xuất TT (${cnt("PROPOSED")})`], ["PAID", `Đã thanh toán (${cnt("PAID")})`], ["UNASSIGNED", `Chưa xác định NCC (${cnt("UNASSIGNED")})`], ["ALL", "Tất cả"], ["ARCHIVED", `Đã lưu trữ (${mine.filter(i => i.archived).length})`]];
+      const filters = [["ACTION", `Cần xử lý (${tasks.length})`], ["HOLD", `Chờ nhận hàng (${cnt("HOLD")})`], ["CONFIRM", `Chờ xác nhận (${cnt("CONFIRM")})`], ["PROPOSED", `Đã đề xuất TT (${cnt("PROPOSED")})`], ["PAID", `Đã thanh toán (${cnt("PAID")})`], ["UNASSIGNED", `Chưa xác định NCC (${cnt("UNASSIGNED")})`], ["ALL", "Tất cả (chưa đề xuất TT)"], ["ARCHIVED", `Đã lưu trữ (${mine.filter(i => i.archived).length})`]];
       const list = mine.filter(inv => {
         const k = invStatus(inv).key;
         if (debtFilter === "ARCHIVED") return !!inv.archived;
         if (inv.archived) return false;
-        if (debtFilter === "ALL") return true;
-        if (debtFilter === "ACTION") return k === "TODO" || k === "LATE" || (k === "UNASSIGNED" && fin);
+        if (debtFilter === "ALL") return !invDntt(inv).length;   // hóa đơn đã lập đề nghị thanh toán tự ẩn
+        if (debtFilter === "ACTION") return k === "TODO" || k === "LATE" || k === "CONFIRM" || (k === "UNASSIGNED" && fin);
         return k === debtFilter;
       }).sort((a, b) => (invStatus(b).key === "LATE") - (invStatus(a).key === "LATE") || String(b.receivedAt).localeCompare(String(a.receivedAt)));
       const info = state.cloudInfo && state.cloudInfo.ingest;
@@ -3606,6 +3548,14 @@
           <div class="border-t border-mindful-border pt-3">
             <div class="font-bold text-mindful-forest mb-1.5">Vật tư ngoài danh mục đã được order (${offCatalogItems().length})</div>
             ${offCatalogItems().slice(0, 30).map(e => `<div class="flex items-center justify-between gap-2 py-1 border-b border-mindful-border/60"><span><strong>${escapeHtmlSafe(e.name)}</strong> • ${escapeHtmlSafe(e.unit)} • ${escapeHtmlSafe(e.group)} • ${e.times} lần • gần nhất ${fmtDMY(e.last)} (${escapeHtmlSafe(e.by)})</span><button onclick="addOffToCatalog('${encodeURIComponent(e.key)}')" class="px-3 py-1 rounded-lg bg-mindful-forest text-white font-bold whitespace-nowrap">Thêm vào danh mục</button></div>`).join("") || '<p class="text-gray-400">Chưa có vật tư nào ngoài danh mục.</p>'}
+          </div>
+          <div class="border-t border-mindful-border pt-3">
+            <div class="font-bold text-mindful-forest mb-1.5">Khối &amp; Bộ phận</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${deptAdminHtml()}</div>
+          </div>
+          <div class="border-t border-mindful-border pt-3">
+            <div class="font-bold text-mindful-forest mb-1.5">NCC mới do nhân viên thêm (${state.suppliersExtra.length})</div>
+            ${state.suppliersExtra.map(e => `<div class="flex items-center justify-between gap-2 py-1 border-b border-mindful-border/60"><span><strong>${escapeHtmlSafe(e.name)}</strong> • thêm bởi ${escapeHtmlSafe(e.createdBy || "")} ${e.mst ? "" : '<span class="text-red-600 font-bold">• thiếu mã số thuế</span>'}</span><span class="flex gap-1"><input id="xm-${e.id}" value="${escapeHtmlSafe(e.mst || "")}" placeholder="Mã số thuế" class="w-32 px-2 py-1 rounded-lg border border-mindful-border font-mono" /><button onclick="saveExtraMst('${e.id}')" class="px-2.5 py-1 rounded-lg bg-mindful-forest text-white font-bold">Lưu MST</button></span></div>`).join("") || '<p class="text-gray-400">Chưa có NCC mới.</p>'}
           </div>
           <div class="text-gray-500 border-t border-mindful-border pt-2">Email hóa đơn: <strong>hoadon@mindfulholdings.vn</strong> • ${info ? `máy chủ đọc lần cuối ${fmtDT(info.lastRun)} (${info.invoices || 0} hóa đơn, ${info.others || 0} email khác)` : "chưa có dữ liệu đọc email (xem hướng dẫn cài đặt Code.gs)"}.</div>
         </div>`;
@@ -3803,6 +3753,486 @@
       if (bank) e.bank = bank;
     }
 
+    // ================================================================
+    // v5 — KHỐI/BỘ PHẬN · PHIẾU CHỈ NGƯỜI LẬP XEM · NCC MỚI · HÓA ĐƠN VỀ ĐÚNG NGƯỜI (PDX, số phiếu giao, tên NCC)
+    // ================================================================
+    const BLOCKS = { OFFICE: "Khối Văn phòng", RESTAURANT: "Khối Nhà hàng" };
+    const OFFICE_BRANCH = "Văn phòng Mindful Holdings";
+    const DEFAULT_DEPTS = [
+      { id: "d_bgd", block: "OFFICE", name: "Ban Giám đốc (CEO)" }, { id: "d_mkt", block: "OFFICE", name: "Marketing" },
+      { id: "d_tckt", block: "OFFICE", name: "Tài chính - Kế toán" }, { id: "d_hcns", block: "OFFICE", name: "Hành chính nhân sự" },
+      { id: "d_rd", block: "OFFICE", name: "R&D" }, { id: "d_ksnb", block: "OFFICE", name: "KSNB" }, { id: "d_mh", block: "OFFICE", name: "Mua hàng" },
+      { id: "d_sanh", block: "RESTAURANT", name: "Sảnh" }, { id: "d_bep", block: "RESTAURANT", name: "Bếp" }
+    ];
+    const ROLE_OPTIONS = [["STAFF", "Nhân viên order"], ["ACCOUNTANT", "Kế toán"], ["CEO", "CEO (Giám đốc)"], ["HRM", "HRM (Toàn quyền)"]];
+    ROLE_LABELS.STAFF = "Nhân viên order";
+
+    function getDepts() { return Array.isArray(state.depts) && state.depts.length ? state.depts : DEFAULT_DEPTS; }
+    function deptsOfBlock(b) { return getDepts().filter(d => d.block === b); }
+    function userUnit(u) { return `${BLOCKS[u.block] || "—"} › ${u.dept || "—"}`; }
+    function normalizeUsers() {
+      if (!Array.isArray(state.depts) || !state.depts.length) state.depts = JSON.parse(JSON.stringify(DEFAULT_DEPTS));
+      const map = { HRM: ["OFFICE", "Hành chính nhân sự"], CEO: ["OFFICE", "Ban Giám đốc (CEO)"], ACCOUNTANT: ["OFFICE", "Tài chính - Kế toán"], MANAGER_HALL: ["RESTAURANT", "Sảnh"], CHEF_KITCHEN: ["RESTAURANT", "Bếp"] };
+      (state.users || []).forEach(u => {
+        if (!u.block) { const m = map[u.role] || ["OFFICE", ""]; u.block = m[0]; if (!u.dept) u.dept = m[1]; }
+        if (u.dept === undefined) u.dept = "";
+      });
+      if (!Array.isArray(state.suppliersExtra)) state.suppliersExtra = [];
+    }
+
+    // ---------- Danh sách NCC = danh mục + NCC mới do nhân viên thêm ----------
+    const extraSupCache = new Map();
+    function supplierList() {
+      const ex = (state.suppliersExtra || []).map(e => {
+        const key = e.id + "|" + e.name + "|" + (e.mst || "");
+        let o = extraSupCache.get(e.id);
+        if (!o || o._k !== key) { o = { id: e.id, name: e.name, mst: e.mst || "", address: "", account: "", bank: "", isNew: true, _k: key }; extraSupCache.set(e.id, o); }
+        return o;
+      });
+      return ex.length ? state.suppliers.concat(ex) : state.suppliers;
+    }
+    function isOwnSup(s) { return /mindful/.test(normVN(s.name)); }
+    function digits(x) { return String(x || "").replace(/\D/g, ""); }
+    const LEGAL_WORDS = /\b(cong ty|co phan|tnhh|trach nhiem huu han|mtv|thuong mai|dich vu|san xuat|xuat nhap khau|doanh nghiep tu nhan|dntn|chi nhanh|ho kinh doanh|hkd|cp)\b/g;
+    function coreName(n) { return normVN(n).replace(LEGAL_WORDS, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); }
+    function matchSupplierByText(text) {
+      const t = " " + normVN(text).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ") + " ";
+      const hits = supplierList().filter(s => { if (isOwnSup(s)) return false; const c = coreName(s.name); return c.length >= 8 && t.includes(" " + c + " "); });
+      return hits.length === 1 ? hits[0] : null;
+    }
+    function selectSupplierInOrderForm(s) {
+      const sel = $id("orderSupplierSelect"), inp = $id("orderSupplierSearchInput");
+      sel.innerHTML = `<option value="${escapeHtmlSafe(s.id)}">${escapeHtmlSafe(s.name)}</option>`;
+      sel.value = s.id; inp.value = s.name;
+      hideOrderSupplierSuggest(); updateOrderSupplierChosen();
+    }
+    function openAddNcc() {
+      openModal(`
+        <h3 class="font-display font-bold text-base text-mindful-forest mb-1">Thêm nhà cung cấp mới</h3>
+        <p class="text-xs text-gray-500 mb-3">Dùng khi NCC chưa có trong danh sách. Nhập <strong>mã số thuế</strong> để hóa đơn email của NCC này tự về đúng phiếu của bạn. Chưa biết mã số thuế thì để trống, Kế toán/HRM sẽ bổ sung.</p>
+        <div class="space-y-2.5 text-xs">
+          <label class="block"><span class="font-bold text-mindful-forest">Tên nhà cung cấp</span><input id="nccName" class="mt-1 w-full px-3 py-2 rounded-xl border border-mindful-border" placeholder="VD: CÔNG TY TNHH ..." /></label>
+          <label class="block"><span class="font-bold text-mindful-forest">Mã số thuế (10 hoặc 13 số)</span><input id="nccMst" inputmode="numeric" class="mt-1 w-full px-3 py-2 rounded-xl border border-mindful-border font-mono" /></label>
+          <div id="nccErr" class="hidden text-red-600 font-semibold"></div>
+        </div>
+        <div class="flex justify-end gap-2 mt-4"><button onclick="saveAddNcc()" class="px-4 py-2 rounded-xl bg-mindful-forest text-white text-xs font-bold">Thêm &amp; chọn NCC này</button><button onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-xs font-bold">Đóng</button></div>`);
+    }
+    function saveAddNcc() {
+      const err = m => { const e = $id("nccErr"); e.textContent = m; e.classList.remove("hidden"); };
+      const name = $id("nccName").value.trim().replace(/\s+/g, " "), mst = digits($id("nccMst").value);
+      if (!name) return err("Vui lòng nhập tên nhà cung cấp.");
+      if (mst && ![10, 13].includes(mst.length)) return err("Mã số thuế phải gồm 10 hoặc 13 chữ số (hoặc để trống).");
+      const dup = supplierList().find(s => (mst && digits(s.mst).slice(0, 10) === mst.slice(0, 10)) || normVN(s.name).trim() === normVN(name).trim());
+      if (dup) { selectSupplierInOrderForm(dup); closeModal(); showToast(`NCC này đã có trong danh sách: ${dup.name}. Đã chọn giúp bạn.`, "info"); return; }
+      const e = { id: "NEW" + Date.now().toString().slice(-9), name, mst, createdBy: getCurrentUser().name, createdAt: nowISO() };
+      state.suppliersExtra.push(e);
+      saveState();
+      selectSupplierInOrderForm(supplierList().find(s => s.id === e.id));
+      closeModal();
+      showToast("Đã thêm NCC mới và chọn vào phiếu.", "success");
+    }
+    function saveExtraMst(id) {
+      const v = digits($id("xm-" + id).value);
+      const e = state.suppliersExtra.find(x => x.id === id);
+      if (!e) return;
+      if (v && ![10, 13].includes(v.length)) { showToast("Mã số thuế phải gồm 10 hoặc 13 chữ số.", "error"); return; }
+      e.mst = v; saveState(); renderAll();
+      showToast(v ? "Đã cập nhật mã số thuế. Hóa đơn của NCC này sẽ tự nhận ra." : "Đã xóa mã số thuế.", "success");
+    }
+
+    // ---------- Hóa đơn: ai là người phụ trách ----------
+    function candidateUsers(inv) { return Array.from(new Set(candidateOrders(inv).map(o => o.createdByUserId).filter(Boolean))); }
+    function invNeedsClaim(inv) { return !inv.ownerUserId && !(inv.orderIds || []).length && candidateUsers(inv).length > 1; }
+    function invOwnerId(inv) {
+      if (inv.ownerUserId) return inv.ownerUserId;
+      const lo = (inv.orderIds || []).map(orderById).find(Boolean);
+      if (lo && lo.createdByUserId) return lo.createdByUserId;
+      const c = candidateUsers(inv);
+      return c.length === 1 ? c[0] : "";
+    }
+    function invVisibleToMe(inv) {
+      const u = getCurrentUser();
+      if (isFinanceRole(u)) return true;
+      if (inv.ownerUserId) return inv.ownerUserId === u.id;
+      if ((inv.orderIds || []).some(id => { const o = orderById(id); return o && o.createdByUserId === u.id; })) return true;
+      return candidateUsers(inv).includes(u.id);
+    }
+    function myInvoiceTasks() {
+      const u = getCurrentUser();
+      return state.invoices.filter(inv => {
+        if (inv.archived) return false;
+        const st = invStatus(inv);
+        if (st.key === "UNASSIGNED") return canConfirmPayment(u);
+        if (st.key === "CONFIRM") return candidateUsers(inv).includes(u.id) || canConfirmPayment(u);
+        if (st.key !== "TODO" && st.key !== "LATE") return false;
+        const owner = invOwnerId(inv);
+        return owner ? owner === u.id : canConfirmPayment(u);
+      });
+    }
+    function claimInvoice(id) {
+      const inv = invoiceById(id), u = getCurrentUser();
+      if (!inv) return;
+      if (inv.ownerUserId && inv.ownerUserId !== u.id) { showToast("Hóa đơn này đã có người phụ trách khác nhận.", "error"); return; }
+      inv.ownerUserId = u.id; inv.claimedAt = nowISO();
+      saveState(); renderAll();
+      showToast("Bạn đã nhận hóa đơn này. Hạn 2 ngày làm việc tính từ lúc hóa đơn về.", "success");
+    }
+
+    // ---------- Tự động đối chiếu hóa đơn: NCC, mã PDX, số phiếu giao hàng ----------
+    const PDX_RE = /PDX-\d{6}/gi;
+    function pdxRefsOf(inv) {
+      const set = new Set((inv.pdxRefs || []).map(x => String(x).toUpperCase()));
+      const txt = [inv.emailSubject, (inv.attNames || []).join(" "), inv.textHint].join(" ");
+      (txt.match(PDX_RE) || []).forEach(x => set.add(x.toUpperCase()));
+      return Array.from(set);
+    }
+    function linkInvoiceToOrder(inv, o, how) {
+      inv.orderIds = [...(inv.orderIds || []), o.id];
+      o.invoiceId = inv.id;
+      if (!inv.ownerUserId && o.createdByUserId) inv.ownerUserId = o.createdByUserId;
+      inv.linkedBy = how;
+    }
+    function reconcileInvoices() {
+      let changed = false;
+      const sups = supplierList();
+      for (const inv of state.invoices) {
+        if (inv.cancelled || inv.archived || invDntt(inv).length) continue;
+        if (!inv.supplierId) {   // 1) nhận ra NCC: mã số thuế → email đã học → tên NCC
+          let s = null, how = "";
+          const mst = digits(inv.supplierMst).slice(0, 10);
+          if (mst) { s = sups.find(x => !isOwnSup(x) && digits(x.mst).slice(0, 10) === mst) || null; how = "MST"; }
+          if (!s && inv.emailFrom && state.senderMap && state.senderMap[String(inv.emailFrom).toLowerCase()]) { s = supplierById(state.senderMap[String(inv.emailFrom).toLowerCase()]) || null; how = "SENDER"; }
+          if (!s) { s = matchSupplierByText([inv.emailSubject, (inv.attNames || []).join(" "), inv.textHint].join(" ")); how = "NAME"; }
+          if (s) { inv.supplierId = s.id; inv.supplierName = s.name; inv.supplierMst = inv.supplierMst || s.mst || ""; inv.matchedBy = how; changed = true; }
+        }
+        if ((inv.orderIds || []).length) continue;
+        // 2) mã phiếu PDX trong hóa đơn / email → đúng phiếu, đúng người
+        for (const ref of pdxRefsOf(inv)) {
+          const o = orderById(ref);
+          if (!o || o.status !== "APPROVED" || o.archived || o.invoiceId) continue;
+          if (inv.supplierId && o.supplierId && inv.supplierId !== o.supplierId) continue;
+          if (!inv.supplierId && o.supplierId) { inv.supplierId = o.supplierId; inv.supplierName = o.supplierName; }
+          if (o.receipt) { linkInvoiceToOrder(inv, o, "PDX"); } else if (!inv.ownerUserId) { inv.ownerUserId = o.createdByUserId || ""; inv.linkedBy = "PDX"; }
+          changed = true;
+        }
+        if ((inv.orderIds || []).length || !inv.supplierId) continue;
+        // 3) số phiếu giao hàng của NCC (người nhận hàng đã nhập) xuất hiện trong hóa đơn / email
+        const hint = normVN([inv.emailSubject, (inv.attNames || []).join(" "), inv.textHint].join(" ")).replace(/[^a-z0-9]/g, "");
+        const byDelivery = candidateOrders(inv).filter(o => { const d = normVN(o.receipt.deliveryNo || "").replace(/[^a-z0-9]/g, ""); return d.length >= 4 && hint.includes(d); });
+        if (byDelivery.length === 1) { linkInvoiceToOrder(inv, byDelivery[0], "DELIVERY"); changed = true; }
+      }
+      return changed;
+    }
+
+    // ---------- Giá trị phiếu theo đơn giá nhập khi nhận hàng (tùy chọn) ----------
+    function receiptValue(o) {
+      if (!o.receipt) return { value: 0, complete: false };
+      let v = 0, all = o.receipt.lines.length > 0;
+      o.receipt.lines.forEach(l => { const p = Number(l.price) || 0; if (p > 0) v += p * Number(l.qtyReceived || 0); else all = false; });
+      return { value: v, complete: all };
+    }
+    function linkCompare(inv, orders) {
+      const vs = orders.map(receiptValue);
+      const sum = vs.reduce((s, x) => s + x.value, 0);
+      if (!orders.length || !vs.every(x => x.complete) || !(Number(inv.total) > 0)) return { complete: false, sum };
+      const diff = Number(inv.total) - sum;
+      return { complete: true, sum, diff, ok: Math.abs(diff) <= Math.max(1000, Number(inv.total) * 0.01) };
+    }
+    function linkCompareHtml(inv, orders) {
+      const c = linkCompare(inv, orders);
+      if (!c.complete) return `<div class="text-[11px] text-gray-500">Chưa đủ đơn giá nhập khi nhận hàng nên chưa so được giá trị phiếu với hóa đơn (không bắt buộc).</div>`;
+      return c.ok
+        ? `<div class="text-[11px] font-bold text-emerald-700">✓ Giá trị phiếu ${fmtMoney(c.sum)} ₫ khớp hóa đơn ${fmtMoney(inv.total)} ₫</div>`
+        : `<div class="text-[11px] font-bold text-mindful-bronze bg-amber-50 border border-amber-300 rounded-lg px-2 py-1">⚠ Giá trị phiếu ${fmtMoney(c.sum)} ₫, hóa đơn ${fmtMoney(inv.total)} ₫, lệch ${fmtMoney(c.diff)} ₫. Kiểm tra giá, VAT, số lượng giao thiếu/dư.</div>`;
+    }
+
+    // ---------- Chọn NCC cho hóa đơn chưa nhận ra, rồi chọn phiếu order ----------
+    function openPickSupplier(id) {
+      const inv = invoiceById(id);
+      openModal(`
+        <h3 class="font-display font-bold text-base text-mindful-forest mb-1">Hóa đơn này của nhà cung cấp nào?</h3>
+        <p class="text-xs text-gray-500 mb-3">${inv.emailSubject ? "Email: " + escapeHtmlSafe(inv.emailSubject) + ". " : ""}Chọn NCC, hệ thống sẽ ghi nhớ email người gửi để lần sau tự nhận. Số hóa đơn, ngày, tổng tiền có thể nhập sau.</p>
+        <input id="pickSup" list="pickSupList" placeholder="Gõ tên hoặc mã số thuế..." class="w-full px-3 py-2 rounded-xl border border-mindful-border text-xs" />${supDatalist("pickSupList")}
+        <div id="pickSupErr" class="hidden mt-2 text-xs text-red-600 font-semibold"></div>
+        <div class="flex justify-end gap-2 mt-4"><button onclick="savePickSupplier('${id}')" class="px-4 py-2 rounded-xl bg-mindful-forest text-white text-xs font-bold">Xác nhận NCC &amp; chọn phiếu</button><button onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-xs font-bold">Đóng</button></div>`);
+    }
+    function savePickSupplier(id) {
+      const inv = invoiceById(id), sup = parseSupInput($id("pickSup").value);
+      if (!sup) { const e = $id("pickSupErr"); e.textContent = "Hãy chọn nhà cung cấp từ danh sách gợi ý."; e.classList.remove("hidden"); return; }
+      inv.supplierId = sup.id; inv.supplierName = sup.name; inv.supplierMst = inv.supplierMst || sup.mst || ""; inv.matchedBy = "MANUAL";
+      if (inv.emailFrom) { state.senderMapPending = state.senderMapPending || {}; state.senderMapPending[inv.emailFrom.toLowerCase()] = sup.id; }
+      saveState(); closeModal(); renderAll();
+      openLinkOrders(id);
+    }
+
+    // ---------- Chọn phiếu order cho hóa đơn (có so giá trị khi có đơn giá) ----------
+    function openLinkOrders(id) {
+      const inv = invoiceById(id);
+      if (!inv.supplierId) { openPickSupplier(id); return; }
+      const u = getCurrentUser();
+      const pool = state.orders.filter(o => o.status === "APPROVED" && o.receipt && !o.archived && (!o.invoiceId || o.invoiceId === inv.id) &&
+        (isFinanceRole(u) || o.createdByUserId === u.id || (inv.orderIds || []).includes(o.id)));
+      const same = pool.filter(o => o.supplierId === inv.supplierId), other = pool.filter(o => o.supplierId !== inv.supplierId);
+      const row = o => { const rv = receiptValue(o); return `<label class="flex items-start gap-2 p-2 rounded-xl border border-mindful-border bg-white cursor-pointer">
+        <input type="checkbox" class="lk-check mt-0.5 accent-mindful-forest" value="${o.id}" onchange="updateLinkSummary('${inv.id}')" ${(inv.orderIds || []).includes(o.id) ? "checked" : ""} />
+        <span class="text-xs"><strong class="text-mindful-forest">${escapeHtmlSafe(o.id)}</strong> • ${escapeHtmlSafe(o.supplierName)} • nhận ${fmtDMY(o.receipt.date)} • ${o.items.length} dòng ${o.receipt.full ? "" : '<span class="text-red-600 font-bold">⚠ giao thiếu/dư</span>'}${o.receipt.deliveryNo ? " • phiếu giao " + escapeHtmlSafe(o.receipt.deliveryNo) : ""}${rv.complete ? " • giá trị " + fmtMoney(rv.value) + " ₫" : ""}<br><span class="text-gray-500">${escapeHtmlSafe(o.requester)} — ${escapeHtmlSafe(o.branch)} (${escapeHtmlSafe(o.area)})</span></span></label>`; };
+      openModal(`
+        <h3 class="font-display font-bold text-base text-mindful-forest mb-1">Hóa đơn ${escapeHtmlSafe(invLabel(inv))} thanh toán cho phiếu order nào?</h3>
+        <p class="text-xs text-gray-500 mb-3">NCC: <strong>${escapeHtmlSafe(inv.supplierName)}</strong> • ${inv.total ? fmtMoney(inv.total) + " ₫" : "chưa có số tiền"}. Chỉ hiện phiếu đã CEO duyệt, đã nhận hàng và chưa gắn hóa đơn khác.</p>
+        <div class="space-y-1.5 max-h-64 overflow-y-auto">${same.map(row).join("") || '<p class="text-xs text-gray-400">Chưa có phiếu đã nhận hàng của NCC này.</p>'}
+          ${other.length ? `<div class="text-[11px] font-bold text-gray-500 pt-2">Phiếu của NCC khác (chỉ chọn nếu NCC đã ghi sai)</div>${other.map(row).join("")}` : ""}</div>
+        <div id="lkSummary" class="mt-3"></div>
+        <div class="flex justify-end gap-2 mt-4">
+          <button onclick="saveLinkOrders('${inv.id}')" class="px-4 py-2 rounded-xl bg-mindful-forest text-white text-xs font-bold">Lưu</button>
+          <button onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-gray-700 text-xs font-bold">Đóng</button>
+        </div>`);
+      updateLinkSummary(inv.id);
+    }
+    function updateLinkSummary(id) {
+      const inv = invoiceById(id);
+      const ids = Array.from(document.querySelectorAll(".lk-check:checked")).map(e => e.value);
+      const box = $id("lkSummary");
+      if (box) box.innerHTML = ids.length ? linkCompareHtml(inv, ids.map(orderById).filter(Boolean)) : "";
+    }
+    function saveLinkOrders(id) {
+      const inv = invoiceById(id);
+      const ids = Array.from(document.querySelectorAll(".lk-check:checked")).map(e => e.value);
+      (inv.orderIds || []).forEach(oid => { const o = orderById(oid); if (o && o.invoiceId === inv.id) o.invoiceId = ""; });
+      inv.orderIds = ids;
+      ids.forEach(oid => { const o = orderById(oid); if (o) o.invoiceId = inv.id; });
+      inv.ownerUserId = ids.length ? getCurrentUser().id : "";
+      inv.linkedBy = ids.length ? "MANUAL" : "";
+      saveState(); closeModal(); renderAll();
+      showToast(ids.length ? `Đã gắn ${ids.length} phiếu order vào hóa đơn.` : "Đã bỏ liên kết phiếu order.", "success");
+    }
+
+    // ---------- Quản lý user: Khối › Bộ phận, nhóm quyền, bộ lọc ----------
+    let userFilter = { q: "", block: "", dept: "", branch: "", role: "" };
+    const userBulk = new Set();
+    function setOpts(el, html) {
+      if (!el || el.innerHTML === html) return;
+      const v = el.value; el.innerHTML = html;
+      if (Array.from(el.options).some(o => o.value === v)) el.value = v;
+    }
+    function optHtml(pairs, first) { return (first ? `<option value="">${first}</option>` : "") + pairs.map(([v, t]) => `<option value="${escapeHtmlSafe(v)}">${escapeHtmlSafe(t)}</option>`).join(""); }
+    function deptOpts(block) { return optHtml(deptsOfBlock(block).map(d => [d.name, d.name])); }
+    function filteredUsers() {
+      const f = userFilter, q = normVN(f.q);
+      return state.users.filter(u => (!q || normVN(u.name).includes(q)) && (!f.block || u.block === f.block) && (!f.dept || u.dept === f.dept) && (!f.branch || u.branch === f.branch) && (!f.role || u.role === f.role));
+    }
+    function setUserFilter(k, v) {
+      userFilter[k] = v;
+      if (k === "block" && userFilter.dept && !deptsOfBlock(v).some(d => d.name === userFilter.dept) && v) userFilter.dept = "";
+      renderUserAdmin();
+    }
+    function resetUserFilter() { userFilter = { q: "", block: "", dept: "", branch: "", role: "" }; renderUserAdmin(); }
+    function onNewUserBlockChange() {
+      const b = $id("newUserBlock").value;
+      $id("newUserDept").innerHTML = deptOpts(b);
+      const br = $id("newUserBranchInput");
+      if (b === "OFFICE" && Array.from(br.options).some(o => o.value === OFFICE_BRANCH)) br.value = OFFICE_BRANCH;
+      else if (b === "RESTAURANT" && br.value === OFFICE_BRANCH) { const f = Array.from(br.options).find(o => o.value !== OFFICE_BRANCH && o.value !== "ALL"); if (f) br.value = f.value; }
+    }
+    function renderUserAdmin() {
+      const list = $id("userAccountsList");
+      if (!list || !$id("newUserBlock")) return;
+      setOpts($id("newUserBlock"), optHtml(Object.entries(BLOCKS)));
+      if (!$id("newUserDept").options.length) $id("newUserDept").innerHTML = deptOpts($id("newUserBlock").value);
+      setOpts($id("newUserRole"), optHtml(ROLE_OPTIONS));
+      setOpts($id("newUserCopy"), optHtml(state.users.map(u => [u.id, u.name]), "— Không sao chép quyền —"));
+      const depts = Array.from(new Set(getDepts().filter(d => !userFilter.block || d.block === userFilter.block).map(d => d.name)));
+      setOpts($id("uf_block"), optHtml(Object.entries(BLOCKS), "Tất cả khối"));
+      setOpts($id("uf_dept"), optHtml(depts.map(d => [d, d]), "Tất cả bộ phận"));
+      setOpts($id("uf_branch"), optHtml(state.branches.map(b => [b, b]), "Tất cả chi nhánh"));
+      setOpts($id("uf_role"), optHtml(Object.entries(ROLE_LABELS), "Tất cả nhóm quyền"));
+      $id("uf_block").value = userFilter.block; $id("uf_dept").value = userFilter.dept; $id("uf_branch").value = userFilter.branch; $id("uf_role").value = userFilter.role;
+      if (document.activeElement !== $id("uf_q")) $id("uf_q").value = userFilter.q;
+      const fl = filteredUsers();
+      $id("userCountLabel").textContent = `${fl.length}/${state.users.length} tài khoản`;
+      $id("userBulkBar").classList.toggle("hidden", !userBulk.size);
+      $id("userBulkCount").textContent = userBulk.size;
+      list.innerHTML = fl.map(u => userCardHtml(u)).join("") || `<p class="text-xs text-gray-400 py-4 text-center">Không có tài khoản nào khớp bộ lọc.</p>`;
+    }
+    function userCardHtml(u) {
+      const isHrm = u.role === "HRM" || (u.permissions || []).includes("ALL");
+      const allowed = getAllowedTabsForUser(u);
+      const perm = isHrm
+        ? `<div class="text-[11px] text-emerald-700 font-semibold mt-1.5">Toàn quyền: xem tất cả hạng mục và phân quyền cho người khác</div>`
+        : `<div class="mt-2 pt-2 border-t border-mindful-border/70">
+             <div class="text-[10px] font-bold uppercase tracking-wide text-gray-500 mb-1">Được xem các hạng mục</div>
+             <div class="flex flex-wrap gap-x-3 gap-y-1.5">
+               ${Object.entries(TAB_LABELS).map(([id, label]) => `<label class="inline-flex items-center gap-1 text-[11px] font-semibold text-mindful-forest cursor-pointer"><input type="checkbox" class="accent-mindful-forest w-3.5 h-3.5" ${allowed.includes(id) ? "checked" : ""} onchange="toggleUserTab('${u.id}', '${id}', this.checked)" />${label}</label>`).join("")}
+             </div>
+             ${Array.isArray(u.tabs) ? `<button onclick="resetUserTabs('${u.id}')" class="mt-1.5 text-[10px] underline text-gray-500">Về mặc định theo nhóm quyền</button>` : ""}
+           </div>`;
+      return `
+        <div class="p-2.5 rounded-xl border border-mindful-border bg-mindful-cream/50">
+          <div class="flex items-start justify-between gap-2">
+            <label class="flex items-start gap-2 min-w-0 cursor-pointer">
+              <input type="checkbox" class="mt-1 accent-mindful-forest" ${userBulk.has(u.id) ? "checked" : ""} onchange="toggleUserBulk('${u.id}', this.checked)" aria-label="Chọn ${escapeHtmlSafe(u.name)}" />
+              <span class="min-w-0">
+                <span class="block font-bold text-mindful-forest truncate">${escapeHtmlSafe(u.name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-mindful-amberLight text-mindful-bronze">${escapeHtmlSafe(ROLE_LABELS[u.role] || u.role)}</span>${u.canPay ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">quyền chi/chốt sổ</span>' : ""}${u.seeAll ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">xem tất cả</span>' : ""}</span>
+                <span class="block text-[11px] text-gray-500">${escapeHtmlSafe(userUnit(u))} • CN: ${escapeHtmlSafe(u.branch)} • MK: <span class="text-emerald-700 font-semibold">đã mã hóa</span></span>
+              </span>
+            </label>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <button onclick="openEditUser('${u.id}')" class="px-2 py-1 rounded-lg bg-white border border-mindful-border font-bold text-[11px]">Sửa</button>
+              <button onclick="editUserPasswordQuick('${u.id}')" class="px-2 py-1 rounded-lg bg-white border border-mindful-border font-bold text-[11px]">Đổi MK</button>
+              ${u.role !== "HRM" ? `<button onclick="deleteUserAccount('${u.id}')" class="px-2 py-1 rounded-lg bg-red-50 text-red-700 font-bold text-[11px]">Xóa</button>` : ""}
+            </div>
+          </div>
+          ${perm}
+        </div>`;
+    }
+    function toggleUserBulk(id, on) { if (on) userBulk.add(id); else userBulk.delete(id); renderUserAdmin(); }
+    function clearUserBulk() { userBulk.clear(); renderUserAdmin(); }
+    function selectAllFilteredUsers() { filteredUsers().forEach(u => userBulk.add(u.id)); renderUserAdmin(); }
+
+    function applyUserFields(u, f) {
+      if (f.name !== undefined) u.name = f.name;
+      if (f.block) { u.block = f.block; }
+      if (f.dept !== undefined && f.dept !== null && f.dept !== "__keep") { u.dept = f.dept; }
+      if (f.branch) u.branch = f.branch;
+      if (f.role) { u.role = f.role; u.permissions = f.role === "HRM" ? ["ALL"] : [f.role]; if (f.role === "HRM") delete u.tabs; }
+      u.area = u.block === "RESTAURANT" && u.dept ? u.dept : "ALL";
+      if (f.canPay !== undefined) u.canPay = !!f.canPay;
+      if (f.seeAll !== undefined) u.seeAll = !!f.seeAll;
+      if (f.copyFrom) {
+        const src = userById(f.copyFrom);
+        if (src) { if (Array.isArray(src.tabs)) u.tabs = src.tabs.slice(); else delete u.tabs; u.canPay = !!src.canPay; u.seeAll = !!src.seeAll; }
+      }
+    }
+    function openEditUser(id) {
+      const u = userById(id);
+      if (!u) return;
+      const roles = ROLE_OPTIONS.some(r => r[0] === u.role) ? ROLE_OPTIONS : ROLE_OPTIONS.concat([[u.role, (ROLE_LABELS[u.role] || u.role) + " (cũ)"]]);
+      openModal(`
+        <h3 class="font-display font-bold text-base text-mindful-forest mb-3">Sửa tài khoản</h3>
+        <div class="space-y-2.5 text-xs">
+          <label class="block"><span class="font-bold">Tên hiển thị</span><input id="euName" value="${escapeHtmlSafe(u.name)}" class="mt-1 w-full px-3 py-2 rounded-xl border border-mindful-border" /></label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block"><span class="font-bold">Khối</span><select id="euBlock" onchange="$id('euDept').innerHTML = deptOpts(this.value)" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border">${Object.entries(BLOCKS).map(([k, v]) => `<option value="${k}" ${u.block === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+            <label class="block"><span class="font-bold">Bộ phận</span><select id="euDept" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border">${deptsOfBlock(u.block).map(d => `<option ${u.dept === d.name ? "selected" : ""}>${escapeHtmlSafe(d.name)}</option>`).join("")}</select></label>
+            <label class="block"><span class="font-bold">Chi nhánh</span><select id="euBranch" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border">${["ALL", ...state.branches].map(b => `<option value="${escapeHtmlSafe(b)}" ${u.branch === b ? "selected" : ""}>${b === "ALL" ? "Tất cả chi nhánh" : escapeHtmlSafe(b)}</option>`).join("")}</select></label>
+            <label class="block"><span class="font-bold">Nhóm quyền</span><select id="euRole" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border">${roles.map(([v, t]) => `<option value="${v}" ${u.role === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+          </div>
+          <div class="flex flex-col gap-1.5 bg-mindful-cream rounded-xl border border-mindful-border p-2.5">
+            <label class="inline-flex items-center gap-2 font-semibold cursor-pointer"><input id="euPay" type="checkbox" class="accent-mindful-forest" ${u.canPay ? "checked" : ""} /> Quyền tài chính: ghi nhận đã chi, chốt số dư đầu kỳ, điều chỉnh công nợ, hủy/gộp hóa đơn</label>
+            <label class="inline-flex items-center gap-2 font-semibold cursor-pointer"><input id="euAll" type="checkbox" class="accent-mindful-forest" ${u.seeAll ? "checked" : ""} /> Xem tất cả phiếu order và hóa đơn (không chỉ của mình)</label>
+          </div>
+          <label class="block"><span class="font-bold">Sao chép quyền từ người khác</span><select id="euCopy" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border">${optHtml(state.users.filter(x => x.id !== id).map(x => [x.id, x.name]), "— Không sao chép —")}</select></label>
+        </div>
+        <div class="flex justify-end gap-2 mt-4"><button onclick="saveEditUser('${id}')" class="px-4 py-2 rounded-xl bg-mindful-forest text-white text-xs font-bold">Lưu</button><button onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-xs font-bold">Đóng</button></div>`);
+    }
+    function saveEditUser(id) {
+      const u = userById(id);
+      if (!u) return;
+      const name = $id("euName").value.trim();
+      if (!name) { showToast("Tên hiển thị không được để trống.", "error"); return; }
+      const role = $id("euRole").value;
+      if (u.id === getCurrentUser().id && u.role === "HRM" && role !== "HRM") { showToast("Không tự hạ quyền HRM của chính mình.", "error"); return; }
+      applyUserFields(u, { name, block: $id("euBlock").value, dept: $id("euDept").value, branch: $id("euBranch").value, role, canPay: $id("euPay").checked, seeAll: $id("euAll").checked, copyFrom: $id("euCopy").value });
+      saveState(); closeModal(); renderAll();
+      showToast("Đã cập nhật tài khoản.", "success");
+    }
+    function openBulkUser() {
+      openModal(`
+        <h3 class="font-display font-bold text-base text-mindful-forest mb-1">Đổi cho ${userBulk.size} tài khoản đã chọn</h3>
+        <p class="text-xs text-gray-500 mb-3">Mục nào để “không đổi” thì giữ nguyên.</p>
+        <div class="space-y-2.5 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block"><span class="font-bold">Khối</span><select id="bkBlock" onchange="$id('bkDept').innerHTML = '<option value=&quot;__keep&quot;>— Không đổi —</option>' + deptOpts(this.value)" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border"><option value="">— Không đổi —</option>${Object.entries(BLOCKS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+            <label class="block"><span class="font-bold">Bộ phận</span><select id="bkDept" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border"><option value="__keep">— Không đổi —</option></select></label>
+            <label class="block"><span class="font-bold">Chi nhánh</span><select id="bkBranch" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border"><option value="">— Không đổi —</option>${["ALL", ...state.branches].map(b => `<option value="${escapeHtmlSafe(b)}">${b === "ALL" ? "Tất cả chi nhánh" : escapeHtmlSafe(b)}</option>`).join("")}</select></label>
+            <label class="block"><span class="font-bold">Nhóm quyền</span><select id="bkRole" class="mt-1 w-full px-2 py-2 rounded-xl border border-mindful-border"><option value="">— Không đổi —</option>${ROLE_OPTIONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 mt-4"><button onclick="applyBulkUser()" class="px-4 py-2 rounded-xl bg-mindful-forest text-white text-xs font-bold">Áp dụng</button><button onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-xs font-bold">Đóng</button></div>`);
+    }
+    function applyBulkUser() {
+      const block = $id("bkBlock").value, dept = $id("bkDept").value, branch = $id("bkBranch").value, role = $id("bkRole").value;
+      let n = 0;
+      userBulk.forEach(id => {
+        const u = userById(id);
+        if (!u) return;
+        const fields = { block: block || undefined, dept: block ? (dept === "__keep" ? "" : dept) : undefined, branch };
+        if (role && !(u.id === getCurrentUser().id && u.role === "HRM")) fields.role = role;
+        applyUserFields(u, fields); n++;
+      });
+      userBulk.clear();
+      saveState(); closeModal(); renderAll();
+      showToast(`Đã cập nhật ${n} tài khoản.`, "success");
+    }
+    function addUserAccount() {
+      const name = $id("newUserNameInput").value.trim(), password = $id("newUserPassInput").value.trim();
+      if (!name || !password) { showToast("Nhập đầy đủ tên user và mật khẩu.", "error"); return; }
+      if (password.length < 6) { showToast("Mật khẩu cần tối thiểu 6 ký tự.", "error"); return; }
+      const role = $id("newUserRole").value;
+      const newId = "u_" + Date.now().toString().slice(-6);
+      const u = { id: newId, name, passwordHash: hashPw(newId, password), role, permissions: [role], branch: "ALL", area: "ALL" };
+      applyUserFields(u, { block: $id("newUserBlock").value, dept: $id("newUserDept").value, branch: $id("newUserBranchInput").value, role, copyFrom: $id("newUserCopy").value });
+      state.users.push(u);
+      $id("newUserNameInput").value = ""; $id("newUserPassInput").value = "";
+      saveState(); renderAll();
+      showToast(`Đã thêm tài khoản "${name}" — ${userUnit(u)}.`, "success");
+    }
+
+    // ---------- Quản lý bộ phận ----------
+    function deptAdminHtml() {
+      return Object.entries(BLOCKS).map(([b, label]) => `
+        <div class="rounded-xl border border-mindful-border p-2.5">
+          <div class="font-bold text-mindful-forest mb-1.5">${label}</div>
+          ${deptsOfBlock(b).map(d => `<div class="flex items-center justify-between py-1 border-b border-mindful-border/60"><span>${escapeHtmlSafe(d.name)} <span class="text-gray-400">(${state.users.filter(u => u.block === b && u.dept === d.name).length} người)</span></span>
+            <span class="flex gap-1"><button onclick="renameDept('${d.id}')" class="px-2 py-0.5 rounded-lg bg-white border border-mindful-border font-bold">Đổi tên</button><button onclick="deleteDept('${d.id}')" class="px-2 py-0.5 rounded-lg bg-red-50 text-red-700 font-bold">Xóa</button></span></div>`).join("")}
+          <div class="flex gap-1.5 mt-2"><input id="addDept-${b}" placeholder="Tên bộ phận mới" class="flex-1 px-2.5 py-1.5 rounded-lg border border-mindful-border" /><button onclick="addDept('${b}')" class="px-3 py-1.5 rounded-lg bg-mindful-forest text-white font-bold">+ Thêm bộ phận</button></div>
+        </div>`).join("");
+    }
+    function addDept(block) {
+      const name = ($id("addDept-" + block).value || "").trim();
+      if (!name) { showToast("Nhập tên bộ phận.", "error"); return; }
+      if (getDepts().some(d => normVN(d.name) === normVN(name))) { showToast("Bộ phận này đã có.", "error"); return; }
+      state.depts = JSON.parse(JSON.stringify(getDepts()));
+      state.depts.push({ id: "d_" + Date.now().toString().slice(-7), block, name });
+      saveState(); renderAll();
+      showToast(`Đã thêm bộ phận "${name}".`, "success");
+    }
+    async function renameDept(id) {
+      const d = getDepts().find(x => x.id === id);
+      if (!d) return;
+      const nv = await askPassword({ title: "Đổi tên bộ phận", subtitle: d.name, label: "Tên mới", okText: "Lưu", visible: true, initial: d.name, validate: v => (v && v.trim() && !getDepts().some(x => x.id !== id && normVN(x.name) === normVN(v))) || "Tên trống hoặc đã trùng bộ phận khác." });
+      if (nv === null) return;
+      state.depts = JSON.parse(JSON.stringify(getDepts()));
+      const dd = state.depts.find(x => x.id === id), old = dd.name;
+      dd.name = nv.trim();
+      state.users.forEach(u => { if (u.dept === old) { u.dept = dd.name; if (u.block === "RESTAURANT") u.area = dd.name; } });
+      saveState(); renderAll();
+      showToast("Đã đổi tên bộ phận và cập nhật cho các tài khoản.", "success");
+    }
+    function deleteDept(id) {
+      const d = getDepts().find(x => x.id === id);
+      if (!d) return;
+      const n = state.users.filter(u => u.dept === d.name).length;
+      if (n) { showToast(`Không xóa được: còn ${n} tài khoản thuộc bộ phận "${d.name}". Hãy chuyển họ sang bộ phận khác trước.`, "error"); return; }
+      state.depts = JSON.parse(JSON.stringify(getDepts())).filter(x => x.id !== id);
+      saveState(); renderAll();
+    }
+    function ensureAreaOption(sel, name) { if (!Array.from(sel.options).some(o => o.value === name)) sel.insertAdjacentHTML("beforeend", `<option value="${escapeHtmlSafe(name)}">${escapeHtmlSafe(name)}</option>`); }
+    function renderAreaOptions() {
+      const sel = $id("orderAreaInput");
+      if (!sel) return;
+      const names = Array.from(new Set(getDepts().map(d => d.name)));
+      const html = names.map(n => `<option value="${escapeHtmlSafe(n)}">${escapeHtmlSafe(n)}</option>`).join("");
+      if (sel.dataset.sig !== html) { const v = sel.value; sel.innerHTML = html; sel.dataset.sig = html; if (v) { ensureAreaOption(sel, v); sel.value = v; } }
+    }
+
+    function refreshLoginUsers() {   // máy đang ở màn hình đăng nhập mà có tài khoản mới đồng bộ về
+      const ov = $id("loginOverlay");
+      if (!ov || ov.classList.contains("hidden")) return;
+      const sel = $id("loginUserSelect"), v = sel.value;
+      sel.innerHTML = state.users.map(u => `<option value="${escapeHtmlSafe(u.id)}">${escapeHtmlSafe(u.name)} — ${escapeHtmlSafe(u.dept || ROLE_LABELS[u.role] || u.role)}</option>`).join("");
+      if (state.users.some(u => u.id === v)) sel.value = v;
+    }
+
     function printA5Document(innerHtml) {
       const area = document.getElementById("printArea");
       area.innerHTML = innerHtml;
@@ -3864,31 +4294,6 @@
       showToast("Đã cập nhật mốc triển khai & số ngày nộp chứng từ.", "success");
     }
 
-    function addUserAccount() {
-      const name = document.getElementById("newUserNameInput").value.trim();
-      const password = document.getElementById("newUserPassInput").value.trim();
-      const role = document.getElementById("newUserRoleInput").value;
-      const branch = document.getElementById("newUserBranchInput").value;
-      if (!name || !password) {
-        showToast("Nhập đầy đủ tên user và mật khẩu.", "error");
-        return;
-      }
-      const newId = "u_" + Date.now().toString().slice(-6);
-      state.users.push({
-        id: newId,
-        name,
-        passwordHash: hashPw(newId, password),
-        role,
-        branch,
-        area: role === "MANAGER_HALL" ? "Sảnh" : role === "CHEF_KITCHEN" ? "Bếp" : "ALL",
-        permissions: role === "HRM" ? ["ALL"] : [role]
-      });
-      document.getElementById("newUserNameInput").value = "";
-      document.getElementById("newUserPassInput").value = "";
-      saveState();
-      renderAll();
-      showToast(`Đã thêm tài khoản "${name}".`, "success");
-    }
 
 
     function deleteUserAccount(userId) {
@@ -4035,6 +4440,7 @@
     }
 
     function renderAll() {
+      if (state.invoices && reconcileInvoices()) saveState();
       renderBranchDropdowns();
       applyUserAndRoleUI();
       filterOrderSupplierDropdown();
@@ -4047,6 +4453,7 @@
       renderDocsSection();
       renderMasterSection();
       renderMasterV3();
+      renderUserAdmin();
       renderApprovedNotices();
       lucide.createIcons();
     }
@@ -4062,6 +4469,7 @@
         const sid = getSessionUserId();
         if (sid && state.users.some(u => u.id === sid)) state.activeUserId = sid;
       }
+      normalizeUsers();
       migratePasswords();                       // chuyển mật khẩu cũ sang dạng mã hóa trên máy này (không đổi dấu thời gian cấu hình)
       refreshSignatures();
       $id("orderRequester").value = getCurrentUser().name;
