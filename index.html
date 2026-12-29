@@ -1686,7 +1686,7 @@
     // ================================================================
     // ĐĂNG NHẬP · PHIÊN LÀM VIỆC · HỘP XÁC NHẬN MẬT KHẨU
     // ================================================================
-    const APP_VERSION = "2026.12.22-5";
+    const APP_VERSION = "2026.12.29-9";
     const SESSION_KEY = "mindful_ap_session_v1";
     const LAST_USER_KEY = "mindful_ap_last_user_v1";
     const ROLE_LABELS = { HRM: "Nhân sự (HRM)", CEO: "Giám đốc (CEO)", ACCOUNTANT: "Kế toán", MANAGER_HALL: "Quản lý nhà hàng - Sảnh", CHEF_KITCHEN: "Bếp trưởng - Bếp" };
@@ -4487,5 +4487,354 @@
       window.addEventListener("online", () => cloudSyncCycle(true));
     });
   </script>
+<script>
+/* Bản 2026.12.28-7: ẩn đơn, phân quyền sửa, mã tra cứu, tự đọc hóa đơn */
+(() => {
+  const me = () => getCurrentUser() || {};
+  // 1) Phân quyền: CEO/Kế toán chỉ xem đơn của người khác (vẫn duyệt, ghi nhận chi như cũ)
+  const ordOwner = id => (orderById(id) || {}).createdByUserId;
+  const invOwn = id => { const i = invoiceById(id); return i ? invOwnerId(i) : ""; };
+  const guard = (name, owner) => {
+    const f = window[name]; if (typeof f !== "function") return;
+    window[name] = function (id, ...a) {
+      const u = me(), o = id && owner(id);
+      if (o && o !== u.id && u.role !== "HRM") return showToast("Đơn của người khác: bạn chỉ được xem.", "error");
+      return f.call(this, id, ...a);
+    };
+  };
+  ["confirmReceipt", "toggleRecv", "attachReceiptNccFile", "removeReceiptNccFile", "archiveOrder"].forEach(n => guard(n, ordOwner));
+  ["openInvoiceForm", "saveInvoiceForm", "openLinkOrders", "cancelInvoice", "attachInvoiceFile", "archiveInvoice"].forEach(n => guard(n, invOwn));
+
+  // 2) Ẩn đơn theo từng người + 3) mã tra cứu
+  const key = () => "mm_hidden_" + me().id;
+  const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem(key()) || "[]")); } catch { return new Set(); } };
+  let showHidden = false;
+  const bar = document.createElement("button");
+  bar.className = "fixed right-3 bottom-20 z-30 px-3 py-2 rounded-full bg-mindful-forest text-white text-xs font-bold shadow-lg";
+  bar.onclick = () => { showHidden = !showHidden; decorate(); };
+  document.body.appendChild(bar);
+  window.copyLookup = c => navigator.clipboard.writeText(c).then(() => showToast("Đã copy mã " + c, "success"), () => prompt("Copy mã:", c));
+  window.editLookup = id => { const i = invoiceById(id), v = prompt("Dán mã tra cứu:", i.lookupCode || ""); if (v !== null) { i.lookupCode = v.trim(); saveState(); renderAll(); } };
+
+  function decorate() {
+    const set = hidden();
+    const ids = [...state.invoices, ...state.orders].map(x => x.id);
+    const found = [...document.querySelectorAll("div.rounded-2xl.border")]
+      .map(el => ({ el, id: ids.find(i => el.outerHTML.includes("'" + i + "'") || el.textContent.includes(i)) })).filter(c => c.id);
+    found.filter(c => !found.some(d => d !== c && c.el.contains(d.el))).forEach(({ el, id }) => {
+      if (!el.querySelector(":scope > .mm-tools")) {
+        const inv = invoiceById(id), t = document.createElement("div");
+        t.className = "mm-tools flex flex-wrap justify-end items-center gap-2 mt-2 text-[11px]";
+        t.onclick = e => e.stopPropagation();
+        if (inv && (inv.linkUrl || inv.lookupCode)) {
+          const b = (label, fn) => { const x = document.createElement("button"); x.textContent = label; x.className = "px-2.5 py-1 rounded-lg border border-blue-300 text-blue-700 font-bold"; x.onclick = fn; t.appendChild(x); };
+          if (inv.lookupCode) b("📋 Copy mã " + inv.lookupCode, () => copyLookup(inv.lookupCode));
+          b(inv.lookupCode ? "Sửa mã" : "+ Mã tra cứu", () => editLookup(id));
+        }
+        const l = document.createElement("label"), c = document.createElement("input");
+        l.className = "flex items-center gap-1 font-bold text-gray-500 cursor-pointer";
+        c.type = "checkbox"; c.checked = set.has(id);
+        c.onchange = () => { const s = hidden(); c.checked ? s.add(id) : s.delete(id); localStorage.setItem(key(), JSON.stringify([...s])); decorate(); };
+        l.append(c, "Ẩn"); t.appendChild(l); el.appendChild(t);
+      }
+      const d = set.has(id) && !showHidden ? "none" : "";
+      if (el.style.display !== d) el.style.display = d;
+    });
+    const label = showHidden ? "Thu gọn đơn đã ẩn" : `Xem đơn đã ẩn (${set.size})`;
+    if (bar.textContent !== label) bar.textContent = label;
+    bar.style.display = set.size && isAuthenticated() ? "" : "none";
+  }
+  let timer;
+  new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(decorate, 120); }).observe(document.body, { childList: true, subtree: true });
+
+  // 4) Đọc hóa đơn XML/PDF: số, ký hiệu, ngày, tiền, mức thuế, mã tra cứu
+  const num = v => Number(String(v).replace(/[.,]/g, "")) || 0;
+  function parsePdfText(raw) {
+    const s = raw.normalize("NFC").replace(/\s+/g, " ");
+    const m = re => (s.match(re) || [])[1] || "";
+    const M = "(\\d{1,3}(?:[.,]\\d{3})+|\\d+)";
+    const taxes = [...s.matchAll(new RegExp("(?:Thuế suất|chịu thuế(?: suất)?)\\s*(\\d{1,2})\\s*%\\s*:?\\s*" + M + "\\s+" + M + "\\s+" + M, "gi"))]
+      .map(x => ({ rate: x[1] + "%", pre: num(x[2]), vat: num(x[3]), total: num(x[4]) }))
+      .filter(t => Math.abs(t.pre + t.vat - t.total) <= 2);
+    const sumLine = m(/Tổng cộng\s*(?:\([^)]*\))?\s*:\s*((?:[\d.,]+\s+){0,2}\d{1,3}(?:[.,]\d{3})+)/i).split(" ").pop();
+    const money = m(/(?:Tổng (?:cộng )?(?:tiền )?thanh toán|Cộng tiền thanh toán|Tổng cộng tiền)\s*(?:\([^)]*\))?\s*:?\s*(\d{1,3}(?:[.,]\d{3})+)/i);
+    const d = s.match(/Ngày(?:\s*\([^)]*\))?\s*(\d{1,2})\s*tháng(?:\s*\([^)]*\))?\s*(\d{1,2})\s*năm(?:\s*\([^)]*\))?\s*(\d{4})/i);
+    return {
+      number: m(/(?:Số hóa đơn|Số)\s*(?:\([^)]*\))?\s*:\s*(\d{1,8})\b/i),
+      series: m(/Ký hiệu\s*(?:\([^)]*\))?\s*:\s*([0-9A-Z]{6,7})\b/i),
+      date: d ? `${d[3]}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}` : "",
+      total: num(money || sumLine), taxes,
+      lookupCode: m(/(?:Mã tra cứu|Mã số bí mật|Mã nhận hóa đơn)(?:\s*hóa đơn)?\s*(?:\([^)]*\))?\s*:?\s*((?=[A-Za-z_-]*[0-9A-Z])[A-Za-z0-9_-]{6,40})/i)
+    };
+  }
+  async function readInvoice(file) {
+    if (/\.xml$/i.test(file.name)) {
+      const x = new DOMParser().parseFromString(await file.text(), "application/xml");
+      const g = (t, n = x) => (n.getElementsByTagName(t)[0] || {}).textContent || "";
+      const taxes = [...x.getElementsByTagName("LTSuat")].map(n => ({ rate: g("TSuat", n), pre: Number(g("ThTien", n)) || 0, vat: Number(g("TThue", n)) || 0 }))
+        .filter(t => /%/.test(t.rate) && t.rate !== "0%").map(t => ({ ...t, total: t.pre + t.vat }));
+      return { number: g("SHDon"), series: g("KHMSHDon") + g("KHHDon"), date: g("NLap").slice(0, 10), total: Number(g("TgTTTBSo")) || 0, taxes, lookupCode: "" };
+    }
+    if (!/\.pdf$/i.test(file.name)) return {};
+    const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+    if (!window.pdfjsLib) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = base + "pdf.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    let s = "";
+    for (let p = 1; p <= pdf.numPages; p++) s += (await (await pdf.getPage(p)).getTextContent()).items.map(i => i.str).join(" ") + " ";
+    return parsePdfText(s);
+  }
+  // Đọc các file đã đính trên phiếu (XML ưu tiên)
+  async function readAttached(inv) {
+    const r = {};
+    const list = [inv.xmlFile, ...(inv.files || [])].filter(f => f && /\.(xml|pdf)$/i.test(f.name));
+    for (const f of list) {
+      try {
+        const j = await cloudGetFile(f.id);
+        const got = await readInvoice(new File([b64ToBlob(j.b64, f.mime)], f.name));
+        for (const k in got) if (!r[k] || (Array.isArray(r[k]) && !r[k].length)) r[k] = got[k];
+      } catch (e) { console.warn(e); }
+    }
+    return r;
+  }
+  let pending = {};
+  function fill(r) {
+    pending = r;
+    const miss = [["invNumber", "number", "số HĐ"], ["invSeries", "series", "ký hiệu"], ["invDate", "date", "ngày"], ["invTotal", "total", "tổng tiền"]]
+      .filter(([el, k]) => { const i = $id(el); if (!i) return false; if (r[k] && !Number(i.value === "" ? 0 : 1)) i.value = r[k]; return !i.value; }).map(x => x[2]);
+    showToast(miss.length ? "Chưa đọc được: " + miss.join(", ") + ". Vui lòng nhập tay." : "Đã tự điền. Vui lòng kiểm tra rồi bấm Lưu.", miss.length ? "info" : "success");
+  }
+  const keep = (inv, r) => {
+    if (r.lookupCode && !inv.lookupCode) inv.lookupCode = r.lookupCode;
+    if (r.taxes && r.taxes.length) inv.taxes = r.taxes;
+  };
+  const openForm = window.openInvoiceForm;
+  window.openInvoiceForm = async function (id) {
+    pending = {};
+    openForm(id);
+    const inv = id && invoiceById(id), box = $id("invFile");
+    if (box) box.accept = ".pdf,.xml,image/*";
+    if (inv && box && (invIncomplete(inv) || !inv.series)) { const r = await readAttached(inv); if ($id("invFile") === box) fill(r); }
+  };
+  const saveForm = window.saveInvoiceForm;
+  window.saveInvoiceForm = async function (id) {
+    const r = pending, number = ($id("invNumber") || {}).value;
+    await saveForm(id);
+    const inv = id ? invoiceById(id) : state.invoices[0];
+    if (inv && inv.number === (number || "").trim()) { keep(inv, r); saveState(); renderAll(); }
+  };
+  document.addEventListener("change", async e => {
+    if (e.target.id !== "invFile" || !e.target.files[0]) return;
+    ["invNumber", "invSeries", "invDate", "invTotal"].forEach(i => $id(i).value = "");
+    try { fill(await readInvoice(e.target.files[0])); } catch { showToast("Không đọc được file, vui lòng nhập tay.", "error"); }
+  });
+  async function scan(inv) {
+    const r = await readAttached(inv);
+    ["number", "series", "date", "total"].forEach(k => { if (!inv[k] && r[k]) inv[k] = r[k]; });
+    keep(inv, r); saveState(); renderAll();
+  }
+  const attach = window.attachInvoiceFile;
+  window.attachInvoiceFile = async function (id) { await attach(id); const inv = invoiceById(id); if (inv && inv.files && inv.files.length) await scan(inv); };
+
+  // 5) Đề nghị thanh toán: tách Trước VAT / VAT / Tổng theo mức thuế
+  let taxInv = null;
+  const openDntt = window.openDnttForInvoice;
+  window.openDnttForInvoice = async function (id) { const i = invoiceById(id); if (i && !(i.taxes || []).length) await scan(i); openDntt(id); };
+  const gen = window.generateDntt;
+  window.generateDntt = function () { taxInv = dnttCtx && dnttCtx.kind === "INV" ? dnttCtx.invId : null; return gen(); };
+  const reprint = window.reprintDntt;
+  window.reprintDntt = function (id) { taxInv = id; return reprint(id); };
+  const exportP = window.exportDnttPayload;
+  window.exportDnttPayload = function (p, fmt) {
+    const t = ((taxInv && invoiceById(taxInv)) || {}).taxes || [];
+    const ok = t.length && Math.abs(t.reduce((a, x) => a + x.total, 0) - Number(p.amount)) <= 2;
+    if (t.length && !ok) showToast("Số đề nghị không khớp các mức thuế (thanh toán một phần hoặc hóa đơn có dòng không thuế): chỉ điền cột tổng.", "info");
+    return exportP({ ...p, lines: ok ? t : null }, fmt);
+  };
+  const sum = (l, k) => l.reduce((a, x) => a + x[k], 0);
+  const label = (p, x, i) => (i ? "" : p.content + " - ") + "Thuế suất " + x.rate;
+  const html = window.buildDnttPrintHtml;
+  window.buildDnttPrintHtml = function (p) {
+    if (!p.lines) return html(p);
+    const t = document.createElement("template"); t.innerHTML = html(p);
+    const rows = t.content.querySelector("tbody").rows;
+    p.lines.forEach((x, i) => { const c = rows[i].cells; c[1].textContent = label(p, x, i); ["pre", "vat", "total"].forEach((k, n) => { c[2 + n].textContent = fmtMoney(x[k]); c[2 + n].style.textAlign = "right"; }); });
+    const end = rows[rows.length - 1].cells; end[2].textContent = fmtMoney(sum(p.lines, "pre")); end[3].textContent = fmtMoney(sum(p.lines, "vat"));
+    return t.innerHTML;
+  };
+  const book = window.buildDnttWorkbook;
+  window.buildDnttWorkbook = async function (p) {
+    const blob = await book(p);
+    if (!p.lines) return blob;
+    const zip = await JSZip.loadAsync(blob), path = "xl/worksheets/sheet1.xml", doc = xlParse(await zip.file(path).async("string"));
+    p.lines.forEach((x, i) => { const r = 13 + i; xlSetText(doc, "B" + r, label(p, x, i)); xlSetNum(doc, "E" + r, x.pre); xlSetNum(doc, "F" + r, x.vat); xlSetNum(doc, "G" + r, x.total); });
+    xlSetFormula(doc, "E27", "SUM(E13:E26)", sum(p.lines, "pre")); xlSetFormula(doc, "F27", "SUM(F13:F26)", sum(p.lines, "vat"));
+    zip.file(path, xlSerialize(doc));
+    return await xlToBlob(zip);
+  };
+})();
+</script>
+<script>
+/* Bản 2026.12.29-8: gỡ file, xóa hóa đơn nhập nhầm, nhả phiếu order, xem trước phiếu */
+(() => {
+  const canFix = i => { const u = getCurrentUser(); return !!u && !invDntt(i).length && !invPaid(i) && !i.cancelled &&
+    (canConfirmPayment(u) || (i.source === "MANUAL" && (i.createdByUserId === u.id || i.ownerUserId === u.id))); };
+  const release = () => { let n = 0; state.invoices.filter(i => i.cancelled).forEach(i => {
+    state.orders.forEach(o => { if (o.invoiceId === i.id) { o.invoiceId = ""; n++; } });
+    if ((i.orderIds || []).length) { i.orderIds = []; n++; } }); return n; };
+
+  const cancel = window.cancelInvoice;
+  window.cancelInvoice = id => { cancel(id); if (release()) { saveState(); renderAll(); } };
+  window.deleteWrongInvoice = id => {
+    const i = invoiceById(id);
+    if (!i || !canFix(i) || !confirm("Xóa hóa đơn " + invLabel(i) + " nhập nhầm?")) return;
+    Object.assign(i, { cancelled: true, deleted: true, cancelReason: "Xóa do nhập nhầm", cancelledBy: getCurrentUser().name });
+    release(); saveState(); renderAll(); showToast("Đã xóa hóa đơn. Phiếu order đã được nhả ra.", "success");
+  };
+  window.removeInvoiceFile = async (id, fid) => {
+    const i = invoiceById(id);
+    if (!i || !canFix(i) || !confirm("Gỡ file này khỏi hóa đơn?")) return;
+    i.files = (i.files || []).filter(f => f.id !== fid);
+    if (i.xmlFile && i.xmlFile.id === fid) delete i.xmlFile;
+    delete i.taxes; delete i.lookupCode;
+    if (i.source === "MANUAL") Object.assign(i, { number: "", series: "", date: "", total: 0, key: "MANUAL|" + i.id });
+    saveState(); renderAll();
+    if (i.source === "MANUAL") await openInvoiceForm(id);
+  };
+  const save = window.saveInvoiceForm;
+  window.saveInvoiceForm = async id => {
+    const before = new Set(state.invoices.map(i => i.id));
+    await save(id);
+    const made = state.invoices.find(i => !before.has(i.id));
+    if (made && made.source === "MANUAL") { made.createdByUserId = getCurrentUser().id; saveState(); renderAll(); }
+  };
+  const card = window.invCardHtml;
+  window.invCardHtml = i => {
+    if (i.deleted) return "";
+    const html = card(i);
+    if (!canFix(i)) return html;
+    const b = (js, text) => `<button onclick="${js}" class="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-bold">${text}</button>`;
+    const extra = (i.files || []).map(f => b(`removeInvoiceFile('${i.id}','${f.id}')`, "✕ Gỡ " + escapeHtmlSafe(f.name.slice(0, 20)))).join("") +
+      b(`deleteWrongInvoice('${i.id}')`, "🗑 Xóa hóa đơn nhập nhầm");
+    return html.replace(/<\/div>\s*<\/div>\s*$/, m => extra + m);
+  };
+
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;z-index:70;display:none;left:50%;top:8px;transform:translateX(-50%);width:min(94vw,420px);max-height:55vh;overflow:auto;background:#fff;border:2px solid #b08d57;border-radius:14px;padding:10px;box-shadow:0 10px 30px #0005;font-size:12px;color:#111";
+  document.body.appendChild(box);
+  const hide = () => { box.style.display = "none"; };
+  const show = (o, inv) => {
+    const r = o.receipt, v = receiptValue(o), who = userById(o.createdByUserId);
+    const flag = !r.full ? ["#b91c1c", "⚑ Giao thiếu"] : v.complete && Number(inv.total) > 0 ? (Math.abs(v.value - inv.total) <= TOLERANCE ? ["#047857", "⚑ Khớp tiền"] : ["#b45309", "⚑ Lệch tiền"]) : ["#4b5563", "⚑ Chưa đủ đơn giá để so tiền"];
+    box.innerHTML = `<div style="font-weight:800;color:${flag[0]}">${flag[1]}</div>
+      <div><b>${escapeHtmlSafe(o.id)}</b> • ${escapeHtmlSafe(o.supplierName)}</div>
+      <div>${escapeHtmlSafe(o.branch || "")} • Người lập: ${escapeHtmlSafe(who ? who.name : "—")} • Nhận ${fmtDMY(r.date)}</div>
+      <table style="width:100%;margin-top:6px"><tr><th align="left">Mặt hàng</th><th align="right">Đặt</th><th align="right">Nhận</th></tr>${o.items.map((it, k) => { const l = r.lines[k] || {}; return `<tr><td>${escapeHtmlSafe(it.name)}</td><td align="right">${fmtQtyVN(l.qtyOrdered)}</td><td align="right">${fmtQtyVN(l.qtyReceived)}</td></tr>`; }).join("")}</table>
+      ${v.value ? `<div style="text-align:right;font-weight:800;margin-top:4px">Giá trị nhận: ${fmtMoney(v.value)} ₫</div>` : ""}`;
+    box.style.display = "block";
+  };
+  const link = window.openLinkOrders;
+  window.openLinkOrders = id => {
+    hide(); if (release()) saveState();
+    link(id);
+    const inv = invoiceById(id);
+    document.querySelectorAll(".lk-check").forEach(c => {
+      const row = c.closest("label"), o = orderById(c.value);
+      if (!row || !o || !o.receipt) return;
+      row.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") show(o, inv); });
+      row.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); });
+      const eye = document.createElement("button");
+      eye.type = "button"; eye.textContent = "Xem"; eye.className = "ml-auto text-[11px] font-bold underline";
+      eye.onclick = e => { e.preventDefault(); e.stopPropagation(); box.style.display === "none" ? show(o, inv) : hide(); };
+      row.appendChild(eye);
+    });
+  };
+  box.onclick = hide;
+  const close = window.closeModal;
+  window.closeModal = (...a) => { hide(); return close(...a); };
+})();
+</script>
+<script>
+/* Bản 2026.12.29-9: khóa sửa sau khi lập ĐNTT / đã chi, hủy ĐNTT */
+(() => {
+  const locked = i => !!i && (invDntt(i).length > 0 || invPaid(i) > 0);
+  const hrm = () => (getCurrentUser() || {}).role === "HRM";
+  const deny = m => { showToast(m, "error"); return false; };
+  const log = (i, reason, extra) => (i.editLog = i.editLog || []).push(Object.assign({ by: getCurrentUser().name, at: nowISO(), reason }, extra));
+  const ask = () => (prompt("Lý do chỉnh sửa (bắt buộc):") || "").trim();
+  // Trả lý do nếu được sửa hóa đơn đã khóa
+  const allow = i => {
+    if (invPaid(i) > 0) return deny("Hóa đơn đã chi: khóa sửa. Kế toán lập điều chỉnh.");
+    if (!hrm()) return deny("Đã lập ĐNTT: chỉ HRM được sửa. Bạn vẫn bổ sung được file.");
+    return ask() || deny("Chưa nhập lý do nên không sửa.");
+  };
+
+  const FIGS = ["supplierId", "number", "series", "date", "total"];
+  const KEEP = FIGS.concat("key", "supplierName", "supplierMst", "taxes", "lookupCode");
+  const save = window.saveInvoiceForm;
+  window.saveInvoiceForm = async id => {
+    const i = id && invoiceById(id);
+    if (!locked(i)) return save(id);
+    const old = {}; KEEP.forEach(k => old[k] = i[k]);
+    await save(id);
+    if (!FIGS.some(k => String(i[k] || "") !== String(old[k] || ""))) return;
+    const reason = allow(i);
+    if (reason) log(i, reason, { old, new: Object.fromEntries(KEEP.map(k => [k, i[k]])) });
+    else Object.assign(i, old);
+    saveState(); renderAll();
+  };
+
+  const openLink = window.openLinkOrders;
+  window.openLinkOrders = id => {
+    const i = invoiceById(id);
+    if (locked(i) && (invPaid(i) > 0 || !hrm())) return deny("Đã lập ĐNTT / đã chi: không đổi được phiếu order.");
+    openLink(id);
+  };
+  const saveLink = window.saveLinkOrders;
+  window.saveLinkOrders = id => {
+    const i = invoiceById(id);
+    if (!locked(i)) return saveLink(id);
+    const reason = allow(i);
+    if (!reason) return;
+    log(i, reason, { oldOrderIds: [...(i.orderIds || [])] });
+    saveLink(id);
+  };
+
+  const lockedOrder = oid => state.invoices.find(i => !i.cancelled && locked(i) && ((i.orderIds || []).includes(oid) || (orderById(oid) || {}).invoiceId === i.id));
+  const rmNote = window.removeReceiptNccFile;
+  window.removeReceiptNccFile = (oid, idx) => {
+    const i = lockedOrder(oid);
+    if (i) {
+      const reason = allow(i);
+      if (!reason) return;
+      log(i, reason, { removedNote: (((orderById(oid).receipt || {}).nccFiles || [])[idx] || {}).name, orderId: oid });
+    } else if (!confirm("Gỡ phiếu giao hàng này?")) return;
+    rmNote(oid, idx);
+  };
+  const receive = window.confirmReceipt;
+  window.confirmReceipt = oid => {
+    const i = lockedOrder(oid), o = orderById(oid);
+    if (i && o && o.receipt) { const reason = allow(i); if (!reason) return; log(i, reason, { oldReceipt: o.receipt, orderId: oid }); }
+    receive(oid);
+  };
+
+  window.voidDntt = id => {
+    const i = invoiceById(id);
+    if (!i || !hrm() || invPaid(i) > 0 || !invDntt(i).length) return;
+    const reason = ask();
+    if (!reason || !confirm("Hủy ĐNTT của hóa đơn " + invLabel(i) + "? Nhớ thu hồi bản giấy đã trình ký.")) return;
+    i.dnttVoided = [...(i.dnttVoided || []), ...invDntt(i).map(d => ({ ...d, voidReason: reason, voidBy: getCurrentUser().name, voidAt: nowISO() }))];
+    i.dntt = [];
+    saveState(); renderAll(); showToast("Đã hủy ĐNTT.", "success");
+  };
+  const card = window.invCardHtml;
+  window.invCardHtml = i => {
+    const html = card(i);
+    if (!html || !hrm() || invPaid(i) > 0 || !invDntt(i).length) return html;
+    return html.replace(/<\/div>\s*<\/div>\s*$/, m => `<button onclick="voidDntt('${i.id}')" class="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-bold">Hủy ĐNTT</button>` + m);
+  };
+  renderAll();
+})();
+</script>
 </body>
 </html>
